@@ -54,7 +54,9 @@ body {
 .nav-btn.active { background: var(--primary-dim); color: var(--primary); }
 
 /* ---------- 右侧主列 ---------- */
-#main-col { display: flex; flex-direction: column; min-width: 0; }
+/* min-height:0 是关键：grid 子项默认 min-height:auto 会被内容撑高，
+   导致整页溢出窗口被 body overflow:hidden 裁掉 —— 表现为"滚不动/内容被切" */
+#main-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
 
 /* 顶栏 */
 #topbar {
@@ -80,8 +82,17 @@ body {
 #viz-canvas { width: 100%; height: 100%; display: block; }
 
 /* 内容区 + 歌词面板 */
-#content-row { flex: 1; display: flex; min-height: 0; }
-#content { flex: 1; overflow-y: auto; padding: 16px; min-width: 0; }
+#content-row { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+#content { flex: 1; overflow-y: auto; padding: 16px; min-width: 0; min-height: 0; }
+/* 细滚动条（Chromium），affectui 风格 */
+#content::-webkit-scrollbar, #lyrics-panel::-webkit-scrollbar { width: 10px; }
+#content::-webkit-scrollbar-thumb, #lyrics-panel::-webkit-scrollbar-thumb {
+  background: var(--card-3); border-radius: 5px; border: 2px solid var(--bg);
+}
+#content::-webkit-scrollbar-thumb:hover, #lyrics-panel::-webkit-scrollbar-thumb:hover {
+  background: #343846;
+}
+#content::-webkit-scrollbar-track, #lyrics-panel::-webkit-scrollbar-track { background: transparent; }
 #lyrics-panel {
   width: var(--lyrics-w); flex-shrink: 0;
   padding: 32px 20px; background: var(--card);

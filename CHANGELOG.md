@@ -20,6 +20,13 @@
 
 ## v0.1.2 (2026-11-22)
 
+### 滚动修复
+- `#main-col` 补 `min-height:0; overflow:hidden`：grid 子项默认 `min-height:auto`
+  会被内容撑高（实测 885px > 窗口 635px），整页溢出被 `body overflow:hidden`
+  裁掉下半截，而 `#content` 自身无溢出导致滚轮无效 —— 表现为"内容被切 + 滚不动"
+- `#content` / `#content-row` 补 `min-height:0`；新增细滚动条样式
+- 实测：`bodyScroll == 窗口高`、`#content` 可滚动 322px
+
 ### 搜索相关性（用户反馈：搜出来很多不是音乐）
 - 新增 `js/bilibili/relevance.js`：按「标题行话 + UP主命名 + 时长先验 + 播放量」
   打分（0~10）。正特征扒自真实音乐 UP 标题：无损试听 / Hi-Res / 录音棚 /
