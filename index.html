@@ -7,102 +7,204 @@
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
-  <!-- 左侧窄边栏 -->
-  <nav id="sidebar">
-    <button class="nav-btn active" data-view="search" title="搜索">🔍</button>
-    <button class="nav-btn" data-view="playlist" title="播放列表">🎵</button>
-    <button class="nav-btn" data-view="favs" title="收藏夹">⭐</button>
-    <button class="nav-btn" data-view="settings" title="设置">⚙️</button>
-  </nav>
+  <!-- ===== 统一图标集（线性 1.75 stroke，24 网格，使用时 currentColor） ===== -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 19V5m6 14V9m6 10V4m4 15V8"/></symbol>
+      <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5.2 5.2 0 00-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 10-7.4 7.4L12 21l8.8-8a5.2 5.2 0 000-7.4z"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5v14"/><path d="M19 5.5v13L9 12z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 5.5v13L15 12z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-viz" viewBox="0 0 24 24"><path d="M4 14v4m4-9v9m4-14v14m4-8v8m4-4v4"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M20 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h5"/></symbol>
+      <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4 4L19 7"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></symbol>
+    </defs>
+  </svg>
 
-  <div id="main-col">
-    <!-- 顶栏 -->
-    <header id="topbar">
-      <input id="search-input" type="text" placeholder="搜索 B 站音乐视频…" />
-      <label class="music-only-toggle" title="按音乐相关性过滤并排序搜索结果">
-        <input type="checkbox" id="music-only" checked /> 仅音乐
-      </label>
-      <button id="search-btn" title="搜索">搜索</button>
-      <button id="mini-browser-btn" title="打开B站浏览器">🌐 B站浏览器</button>
-    </header>
+  <!-- ======================= 应用外壳子 ======================= -->
+  <div id="shell">
+    <!-- ---------- 侧边栏 ---------- -->
+    <nav id="sidebar" aria-label="主导航">
+      <div id="brand" title="LiMus">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+          <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#brand-grad)"/>
+          <path d="M11 21V12M16 21V9M21 21v-6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+          <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#6366F1"/>
+          </linearGradient></defs>
+        </svg>
+      </div>
 
-    <!-- 可视化区（可展开） -->
-    <div id="viz-area" class="collapsed">
-      <canvas id="viz-canvas"></canvas>
+      <div class="nav-group">
+        <button class="nav-btn active" data-view="search" title="搜索" aria-label="搜索">
+          <svg class="icon"><use href="#i-search"/></svg>
+        </button>
+        <button class="nav-btn" data-view="playlist" title="播放列表" aria-label="播放列表">
+          <svg class="icon"><use href="#i-list"/></svg>
+        </button>
+        <button class="nav-btn" data-view="favs" title="收藏夹" aria-label="收藏夹">
+          <svg class="icon"><use href="#i-heart"/></svg>
+        </button>
+      </div>
+
+      <div class="nav-group nav-bottom">
+        <button class="nav-btn" data-view="settings" title="设置" aria-label="设置">
+          <svg class="icon"><use href="#i-settings"/></svg>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ---------- 主列 ---------- -->
+    <div id="main-col">
+      <header id="topbar">
+        <div class="search-field">
+          <svg class="icon icon-muted"><use href="#i-search"/></svg>
+          <input id="search-input" type="text" placeholder="搜索歌曲 / 歌手 / UP 主" spellcheck="false" />
+        </div>
+
+        <label class="pill-toggle" title="按音乐相关性过滤并排序搜索结果">
+          <input type="checkbox" id="music-only" checked />
+          <span class="pill-track"><span class="pill-thumb"></span></span>
+          <span class="pill-label">仅音乐</span>
+        </label>
+
+        <button id="search-btn" class="btn btn-primary">搜索</button>
+
+        <div class="topbar-spacer"></div>
+
+        <button id="mini-browser-btn" class="btn btn-ghost" title="打开 B 站浏览器，视频页可一键收听">
+          <svg class="icon"><use href="#i-external"/></svg>
+          <span>B站浏览器</span>
+        </button>
+      </header>
+
+      <!-- 可视化区 -->
+      <div id="viz-area" class="collapsed">
+        <canvas id="viz-canvas"></canvas>
+      </div>
+
+      <!-- 内容 + 歌词 -->
+      <div id="content-row">
+        <main id="content">
+          <section id="view-search" class="view active"></section>
+          <section id="view-playlist" class="view"></section>
+          <section id="view-favs" class="view"></section>
+          <section id="view-settings" class="view">
+            <div class="page-head">
+              <h2>设置</h2>
+              <p>登录信息与播放偏好</p>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <span class="card-title">账号</span>
+                <span class="badge badge-dim" id="login-badge">未登录</span>
+              </div>
+              <div class="field">
+                <label for="cfg-sessdata">SESSDATA</label>
+                <input id="cfg-sessdata" type="password" placeholder="粘贴 B 站 Cookie 中的 SESSDATA" />
+                <p class="field-hint">登录后解锁 192kbps+/FLAC 音质、CC 字幕歌词与收藏夹导入</p>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><span class="card-title">播放偏好</span></div>
+              <div class="field">
+                <label for="cfg-quality">音质</label>
+                <select id="cfg-quality">
+                  <option value="max">最高（FLAC 优先）</option>
+                  <option value="high">高（AAC 192k）</option>
+                  <option value="low">低（省流量）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-cover">封面源</label>
+                <select id="cfg-cover">
+                  <option value="auto">自动（网络优先，失败用 B 站）</option>
+                  <option value="bili">B 站视频封面</option>
+                  <option value="net">音乐平台专辑封面</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-lyric">歌词源</label>
+                <select id="cfg-lyric">
+                  <option value="auto">自动（网络优先，未匹配用 CC 字幕）</option>
+                  <option value="cc">仅 CC 字幕</option>
+                  <option value="net">仅网络歌词</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="settings-actions">
+              <button id="cfg-save" class="btn btn-primary">保存设置</button>
+            </div>
+          </section>
+        </main>
+
+        <aside id="lyrics-panel">
+          <div class="lyrics-head">
+            <span>歌词</span>
+            <button id="lyrics-toggle" class="icon-btn" title="收起歌词">
+              <svg class="icon"><use href="#i-chevron"/></svg>
+            </button>
+          </div>
+          <div class="lyrics-body">
+            <div id="lyrics-current">— 暂无歌词 —</div>
+            <div id="lyrics-next"></div>
+          </div>
+        </aside>
+      </div>
     </div>
 
-    <!-- 主区域：内容视图 + 歌词面板 -->
-    <div id="content-row">
-      <main id="content">
-        <!-- 搜索结果 -->
-        <section id="view-search" class="view active"></section>
-        <!-- 播放列表 -->
-        <section id="view-playlist" class="view"></section>
-        <!-- 收藏夹 -->
-        <section id="view-favs" class="view"></section>
-        <!-- 设置 -->
-        <section id="view-settings" class="view">
-          <h2>设置</h2>
-          <label>SESSDATA（B站 Cookie，用于高音质/字幕/收藏夹）
-            <input id="cfg-sessdata" type="password" placeholder="粘贴 SESSDATA" />
-          </label>
-          <label>封面源
-            <select id="cfg-cover">
-              <option value="auto">自动（网络优先，失败用B站）</option>
-              <option value="bili">B站封面</option>
-              <option value="net">网络音乐平台封面</option>
-            </select>
-          </label>
-          <label>音质
-            <select id="cfg-quality">
-              <option value="max">最高（需登录）</option>
-              <option value="high">高</option>
-              <option value="low">低（省流量）</option>
-            </select>
-          </label>
-          <label>歌词源
-            <select id="cfg-lyric">
-              <option value="auto">自动（网络优先，未匹配用CC字幕）</option>
-              <option value="cc">仅CC字幕</option>
-              <option value="net">仅网络歌词</option>
-            </select>
-          </label>
-          <button id="cfg-save">保存设置</button>
-          <p class="hint">SESSDATA 可在浏览器登录 B 站后从 Cookie 中复制；设置后可解锁更高音质、CC 字幕与收藏夹导入。</p>
-        </section>
-      </main>
+    <!-- ---------- 播放条 ---------- -->
+    <footer id="player-bar">
+      <div id="now-playing">
+        <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231F232D'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+        <div id="track-info">
+          <div id="track-title">未播放</div>
+          <div id="track-artist">从搜索或 B站浏览器 开始</div>
+        </div>
+      </div>
 
-      <!-- 歌词面板（可收起） -->
-      <aside id="lyrics-panel">
-        <div id="lyrics-current">— 暂无歌词 —</div>
-        <div id="lyrics-next"></div>
-      </aside>
-    </div>
+      <div id="transport">
+        <div id="controls">
+          <button id="btn-prev" class="icon-btn" title="上一首" aria-label="上一首">
+            <svg class="icon"><use href="#i-prev"/></svg>
+          </button>
+          <button id="btn-play" class="icon-btn icon-btn-primary" title="播放/暂停" aria-label="播放">
+            <svg class="icon"><use href="#i-play"/></svg>
+          </button>
+          <button id="btn-next" class="icon-btn" title="下一首" aria-label="下一首">
+            <svg class="icon"><use href="#i-next"/></svg>
+          </button>
+        </div>
+        <div id="progress-zone">
+          <span id="time-cur">0:00</span>
+          <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+          <span id="time-total">0:00</span>
+        </div>
+      </div>
+
+      <div id="player-actions">
+        <div class="volume-wrap">
+          <svg class="icon icon-muted"><use href="#i-volume"/></svg>
+          <input id="volume" type="range" min="0" max="100" value="100" aria-label="音量" />
+        </div>
+        <button id="btn-viz" class="icon-btn" title="频谱可视化" aria-label="频谱可视化">
+          <svg class="icon"><use href="#i-viz"/></svg>
+        </button>
+      </div>
+    </footer>
   </div>
 
-  <!-- 底部播放条 -->
-  <footer id="player-bar">
-    <img id="cover-thumb" src="" alt="" />
-    <div id="track-info">
-      <div id="track-title">未播放</div>
-      <div id="track-artist"></div>
-    </div>
-    <div id="progress-zone">
-      <span id="time-cur">0:00</span>
-      <input id="progress" type="range" min="0" max="1000" value="0" step="1" />
-      <span id="time-total">0:00</span>
-    </div>
-    <div id="controls">
-      <button id="btn-prev" title="上一首">⏮</button>
-      <button id="btn-play" title="播放/暂停">▶</button>
-      <button id="btn-next" title="下一首">⏭</button>
-    </div>
-    <button id="btn-viz" title="可视化">📈</button>
-  </footer>
-
-  <!-- toast 提示 -->
   <div id="toast" class="hidden"></div>
-
   <audio id="audio"></audio>
   <script type="module" src="js/app.js"></script>
 </body>

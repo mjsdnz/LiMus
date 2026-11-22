@@ -1,22 +1,22 @@
 /**
  * viz-plugins/theme.js — 可视化插件共享主题与绘制工具
  *
- * 设计语言（扁平 + 轻微立体感）：
- *   - 主题三色：#4A90D9 蓝 / #9B59B6 紫 / #E91E63 粉
+ * 设计语言（与 app.css 的 accent 体系一致）：
+ *   - 主题色：#3B82F6 蓝 → #6366F1 靛 → #A78BFA 淡紫（LiMus accent 渐变）
  *   - 不使用 shadowBlur（模糊感、发糊）；立体感靠"顶部高光 + 底部暗部"两段渐变
  *   - 圆角柱：半径 2~3px，柱间隙 2px，最低 3px 让空数据也像"圆点"而不是虚线
  *   - 外部模式用 rms 控制整体透明度（0.45 ~ 1.0），暂停平滑淡出
  */
 
 export const PALETTE = {
-  blue: [74, 144, 217],    // #4A90D9
-  purple: [155, 89, 182],  // #9B59B6
-  pink: [233, 30, 99],     // #E91E63
+  blue: [59, 130, 246],     // #3B82F6
+  purple: [99, 102, 241],   // #6366F1
+  pink: [167, 139, 250],    // #A78BFA（淡紫，替换原粉色系）
 };
 
 export const hex = (rgb) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');
 
-/** 三色环插值：t ∈ [0,1) → 蓝 → 紫 → 粉 → 蓝 */
+/** 三色环插值：t ∈ [0,1) → 蓝 → 靛 → 淡紫 → 蓝 */
 export function paletteAt(t) {
   const stops = [PALETTE.blue, PALETTE.purple, PALETTE.pink, PALETTE.blue];
   const x = ((t % 1) + 1) % 1 * (stops.length - 1);

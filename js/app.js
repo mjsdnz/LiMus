@@ -83,15 +83,19 @@ function normPic(url) {
   if (!url) return '';
   return url.startsWith('//') ? 'https:' + url : url;
 }
+// 无封面时的占位（与 UI 表面色一致的均衡器剪影，避免破图）
+const COVER_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231F232D'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E";
+
 function applyCoverImg(imgEl, track) {
+  if (!imgEl) return;
   const net = track.coverNet || '';
   const bili = normPic(track.coverBili);
   const primary = config.coverSource === 'bili' ? bili : (net || bili);
   const fallback = config.coverSource === 'bili' ? net : (bili || net);
-  imgEl.src = primary || '';
+  imgEl.src = primary || COVER_PLACEHOLDER;
   imgEl.onerror = () => {
     imgEl.onerror = null;
-    if (fallback && fallback !== primary) imgEl.src = fallback; // auto 回退另一源
+    imgEl.src = (fallback && fallback !== primary) ? fallback : COVER_PLACEHOLDER;
   };
 }
 
@@ -100,6 +104,9 @@ function switchView(name) {
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${name}`).classList.add('active');
   document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  // 切页回到顶部（否则沿用上一页滚动位置，标题被顶栏裁掉）
+  const c = $('content');
+  if (c) c.scrollTop = 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -282,7 +289,16 @@ $('progress').addEventListener('change', () => {
   seeking = false;
 });
 
-function setPlayBtn(playing) { $('btn-play').textContent = playing ? '⏸' : '▶'; }
+// 播放/暂停图标切换（SVG sprite）
+const ICON_PLAY = '<svg class="icon"><use href="#i-play"/></svg>';
+const ICON_PAUSE = '<svg class="icon"><use href="#i-pause"/></svg>';
+function setPlayBtn(playing) {
+  const btn = $('btn-play');
+  if (!btn) return;
+  btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  btn.title = playing ? '暂停' : '播放';
+  btn.setAttribute('aria-label', playing ? '暂停' : '播放');
+}
 
 $('btn-play').addEventListener('click', async () => {
   if (!audioEl.src) { if (state.queue.length) playIndex(0); return; }
@@ -294,6 +310,20 @@ $('btn-prev').addEventListener('click', () => {
   if (state.index > 0) playIndex(state.index - 1);
 });
 $('btn-next').addEventListener('click', () => nextTrack());
+
+// 音量
+const volumeEl = $('volume');
+if (volumeEl) {
+  volumeEl.addEventListener('input', () => {
+    source.setVolume(Number(volumeEl.value) / 100);
+  });
+  volumeEl.addEventListener('dblclick', () => { volumeEl.value = 100; source.setVolume(1); });
+}
+
+// 歌词面板收起/展开
+$('lyrics-toggle')?.addEventListener('click', () => {
+  $('lyrics-panel').classList.toggle('collapsed');
+});
 
 function nextTrack() {
   if (state.index < state.queue.length - 1) playIndex(state.index + 1);
@@ -360,7 +390,7 @@ function renderSearchResults() {
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${relevanceHtml(track)}
       ${badgeHtml(track.confidence)}
-      <button class="row-play" title="播放">▶</button>`;
+      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
     applyCoverImg(row.querySelector('.result-cover'), track);
     row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
     row.addEventListener('dblclick', () => startTrack(track));
@@ -398,7 +428,7 @@ function updatePlaylistView() {
         <div class="result-up">${esc(t.artistText)}</div></div>
       <span class="result-dur">${fmtTime(t.duration)}</span>
       ${badgeHtml(t.confidence)}
-      <button class="row-play" title="播放">▶</button>`;
+      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
     applyCoverImg(row.querySelector('.result-cover'), t);
     row.querySelector('.row-play').addEventListener('click', () => playIndex(i));
     wrap.appendChild(row);
@@ -424,7 +454,7 @@ async function loadFavs() {
         <div class="result-up">${esc(track.artistText)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${badgeHtml(track.confidence)}
-      <button class="row-play" title="播放">▶</button>`;
+      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
     applyCoverImg(row.querySelector('.result-cover'), track);
     row.querySelector('.row-play').addEventListener('click', () => startTrack(track));
     row.addEventListener('dblclick', () => startTrack(track));
@@ -505,8 +535,18 @@ $('cfg-save').addEventListener('click', async () => {
     audioQuality: $('cfg-quality').value,
     lyricSource: $('cfg-lyric').value,
   });
-  toast('设置已保存');
+  updateLoginBadge();
+  toast(config.sessdata ? '设置已保存，已登录' : '设置已保存');
 });
+
+/** 设置页右上角登录态徽标 */
+function updateLoginBadge() {
+  const el = $('login-badge');
+  if (!el) return;
+  const on = !!config.sessdata;
+  el.textContent = on ? '已登录' : '未登录';
+  el.className = 'badge ' + (on ? 'badge-ok' : 'badge-dim');
+}
 
 // ---------------------------------------------------------------------------
 // 事件绑定与初始化
@@ -524,6 +564,7 @@ $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 (async function init() {
   config = await api.getConfig();
   fillSettings();
+  updateLoginBadge();
   restoreQueue();
   switchView('search');
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
