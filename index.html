@@ -29,6 +29,10 @@
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6"/></symbol>
       <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M10 4v6H4M14 20v-6h6M10 10L4 4M14 14l6 6"/></symbol>
       <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-viz" viewBox="0 0 24 24"><path d="M4 14v4m4-9v9m4-14v14m4-8v8m4-4v4"/></symbol>
+      <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
     </defs>
   </svg>
 
@@ -209,7 +213,16 @@
 
     <header class="np-bar">
       <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
+
+      <!-- 顶层悬停区：显示窗口控制 -->
+      <div id="np-winctl" class="np-winctl" aria-hidden="true">
+        <button id="np-win-min" class="win-btn" title="最小化"><svg class="icon" style="width:14px;height:14px"><use href="#i-min"/></svg></button>
+        <button id="np-win-max" class="win-btn" title="最大化"><svg class="icon" style="width:14px;height:14px"><use href="#i-max"/></svg></button>
+        <button id="np-win-close" class="win-btn win-btn-close" title="关闭"><svg class="icon" style="width:14px;height:14px"><use href="#i-close"/></svg></button>
+      </div>
+
       <div class="np-bar-actions">
+        <button id="np-viz-btn" class="btn btn-ghost"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span></button>
         <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
         <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
         <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
@@ -228,15 +241,16 @@
         <div id="lyrics-current">— 还没有播放音乐 —</div>
         <div id="lyrics-next"></div>
       </div>
-
-      <div class="np-viz-side" id="viz-side">
-        <canvas id="viz-canvas"></canvas>
-        <button id="viz-expand" class="viz-expand" title="全屏可视化">
-          <svg class="icon"><use href="#i-expand"/></svg>
-        </button>
-      </div>
     </div>
   </section>
+
+  <!-- 全屏可视化（从沉浸层开关唤出） -->
+  <div id="viz-full" class="viz-full" aria-hidden="true">
+    <canvas id="viz-canvas"></canvas>
+    <button id="viz-close" class="viz-close" title="关闭可视化（Esc）">
+      <svg class="icon"><use href="#i-collapse"/></svg>
+    </button>
+  </div>
 
   <div id="toast" class="hidden"></div>
   <div id="context-menu" class="hidden" role="menu"></div>

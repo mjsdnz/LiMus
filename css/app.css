@@ -660,3 +660,176 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(59
 #np-cover { width: 100%; }
 #lyrics-current { font-size: 28px; }
 .np-lyrics { align-items: center; justify-content: center; }
+
+/* ==========================================================================
+   v7 — 层次感 + 沉浸层重构
+   --------------------------------------------------------------------------
+   层次：用「明度四级 + 投影两级」把界面分成 背景 / 面板 / 浮起 / 覆盖 四层，
+        标题区与列表之间加分区标签，避免整屏灰。
+   沉浸：可视化不再是常驻侧栏，改为可开关的全屏层（默认关，打开即全屏）。
+   ========================================================================== */
+
+:root {
+  /* 四级表面：从背景到覆盖层，明度递增，形成可感知的纵向层次 */
+  --bg: #0A0B0F;
+  --surface-1: #101218;   /* 侧轨 / 播放坞 */
+  --surface-2: #161922;   /* 内容面板 / 列表 hover */
+  --surface-3: #1E222C;   /* 浮起控件 / 选中 */
+  --surface-4: #272C38;   /* 覆盖层 / 弹层 */
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.12);
+
+  /* 投影两级：贴近（控件）/ 远离（浮层） */
+  --elev-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
+  --elev-2: 0 12px 32px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* 背景加一层极淡的光，避免整屏死平 */
+body {
+  background:
+    radial-gradient(1100px 520px at 18% -8%, rgba(59, 130, 246, 0.055), transparent 62%),
+    radial-gradient(900px 460px at 96% 2%, rgba(99, 102, 241, 0.04), transparent 58%),
+    var(--bg);
+}
+
+/* 导航轨与播放坞：比内容更深，形成"外壳 / 内容"两层 */
+#rail {
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+  box-shadow: 1px 0 0 rgba(0, 0, 0, 0.4);
+}
+#dock {
+  background: var(--surface-1);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* 顶栏：与内容之间拉开，用投影而不是硬线 */
+#topbar {
+  background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 6px 18px -14px rgba(0, 0, 0, 0.9);
+}
+
+/* 分区标签：让列表有"章节感" */
+.section-label {
+  display: flex; align-items: center; gap: var(--s2);
+  margin: var(--s2) 0 var(--s2);
+  font-size: 11px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase;
+  color: var(--text-3);
+}
+.section-label::after {
+  content: ""; flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--line), transparent);
+}
+.section-label .count { color: var(--text-3); font-weight: 500; letter-spacing: 0; }
+
+/* 列表行：hover 抬一层（底色 + 轻投影），不再是"只换底色" */
+.result-row, .song-row { border: 1px solid transparent; }
+.result-row:hover, .song-row:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+  box-shadow: var(--elev-1);
+}
+.result-row.playing {
+  background: var(--surface-3);
+  border-color: var(--accent-line);
+  box-shadow: var(--elev-1), inset 3px 0 0 var(--accent);
+}
+.result-cover, .song-cover { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+
+/* 卡片：面板层 + 投影 */
+.card {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  box-shadow: var(--elev-1);
+}
+
+/* ================= 沉浸层：去掉侧栏可视化 ================= */
+.np-grid {
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: var(--s7);
+  align-items: center;
+  padding: 0 var(--s7) var(--s6);
+}
+.np-lyrics { padding: 0; }
+#lyrics-current { font-size: 30px; line-height: 1.5; letter-spacing: 0.005em; }
+#lyrics-next { font-size: 16px; margin-top: var(--s5); }
+#np-cover { box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65); }
+
+/* 沉浸层顶栏：默认只露「收起」，其余悬停顶部才显现 */
+.np-bar { position: relative; }
+.np-bar-actions {
+  position: absolute; right: var(--s4); top: 50%; transform: translateY(-50%);
+  display: flex; gap: var(--s2);
+  transition: opacity var(--t-mid) var(--ease);
+}
+#now-layer:not(:hover) .np-bar-actions { opacity: 0; }
+
+/* 窗口控制：鼠标到窗口顶部才出现 */
+.np-winctl {
+  position: absolute; right: var(--s4); top: var(--s2);
+  display: flex; gap: 2px;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: var(--elev-2);
+  opacity: 0; transform: translateY(-8px); pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+  z-index: 5;
+}
+#now-layer.peek .np-winctl { opacity: 1; transform: none; pointer-events: auto; }
+.np-winctl .win-btn { width: 30px; height: 28px; }
+
+/* ================= 全屏可视化层 ================= */
+.viz-full {
+  position: fixed; inset: 0; z-index: 1300;
+  background: var(--bg);
+  opacity: 0; visibility: hidden;
+  transition: opacity var(--t-mid) var(--ease), visibility var(--t-mid);
+}
+.viz-full.open { opacity: 1; visibility: visible; }
+#viz-canvas { width: 100%; height: 100%; display: block; }
+.viz-close {
+  position: absolute; top: var(--s4); right: var(--s4);
+  width: 34px; height: 34px; display: grid; place-items: center;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--surface-2) 90%, transparent);
+  border: 1px solid var(--line);
+  color: var(--text-2);
+  box-shadow: var(--elev-1);
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.viz-close:hover { background: var(--surface-3); color: var(--text); }
+
+/* 窄窗口 */
+@media (max-width: 1080px) {
+  .np-grid { grid-template-columns: 240px minmax(0, 1fr); gap: var(--s6); padding: 0 var(--s6) var(--s5); }
+  #lyrics-current { font-size: 26px; }
+}
+
+/* 导航选中：左侧 accnet 条 + 轻微外光，弱化"只有浅蓝底"的单调 */
+.rail-btn { position: relative; }
+.rail-btn.active::before {
+  content: ""; position: absolute; left: -12px; top: 50%;
+  transform: translateY(-50%);
+  width: 3px; height: 22px; border-radius: 0 3px 3px 0;
+  background: var(--gradient);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.55);
+}
+
+/* 导航选中条收进按钮内侧，避免被裁掉 */
+.rail-btn.active::before {
+  left: 4px; top: 50%; width: 3px; height: 20px;
+  border-radius: 3px;
+}
+
+/* 沉浸层宽度适配：1060 窗口也保持 300 封面 */
+@media (max-width: 1080px) {
+  .np-grid { grid-template-columns: 300px minmax(0, 1fr); gap: var(--s6); }
+}
+@media (max-width: 960px) {
+  .np-grid { grid-template-columns: 240px minmax(0, 1fr); }
+  #lyrics-current { font-size: 26px; }
+}

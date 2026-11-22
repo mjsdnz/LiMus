@@ -138,8 +138,8 @@ function closeNow() {
   if (!layer) return;
   layer.classList.remove('open');
   layer.setAttribute('aria-hidden', 'true');
+  closeViz();
   stopVisualizer();
-  collapseViz();
 }
 
 function isNowOpen() {
@@ -517,6 +517,9 @@ function renderPlatformResults() {
     wrap.innerHTML = '<div class="empty-tip">平台没有找到歌曲，换个关键词，或切到「B站直搜」</div>';
     return;
   }
+  wrap.insertAdjacentHTML('beforeend',
+    `<div class="page-head"><h1>搜索</h1><p>「${esc(state.keyword || '')}」· ${state.songs.length} 首平台歌曲</p></div>`
+    + sectionLabelHtml('平台歌曲', state.songs.length));
   state.songs.forEach((song) => {
     const row = document.createElement('div');
     row.className = 'song-row';
@@ -578,6 +581,7 @@ function renderSourceResults() {
     wrap.appendChild(tip);
   }
 
+  wrap.insertAdjacentHTML('beforeend', sectionLabelHtml('B 站音源', state.videos.length));
   state.videos.forEach((v) => {
     const track = makeTrackFromSong(song, v);
     const row = document.createElement('div');
@@ -590,7 +594,11 @@ function renderSourceResults() {
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${relevanceHtml(track)}
       <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
-    applyCoverImg(row.querySelector('.result-cover'), track);
+    // 音源行用 B 站视频封面（同名的原版/翻唱/现场靠缩略图区分），
+    // 播放坞和沉浸层则用平台专辑封面
+    const rowCover = row.querySelector('.result-cover');
+    if (track.coverBili) { rowCover.src = track.coverBili; rowCover.onerror = () => applyCoverImg(rowCover, track); }
+    else applyCoverImg(rowCover, track);
     row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
     row.addEventListener('dblclick', () => startTrack(track));
     wrap.appendChild(row);
@@ -598,6 +606,11 @@ function renderSourceResults() {
 
   $('crumb-back').addEventListener('click', renderPlatformResults);
   markPlayingRow(state.queue[state.index]?.bvid);
+}
+
+/** 列表分区标签（增加章节感，避免整屏灰） */
+function sectionLabelHtml(text, count) {
+  return `<div class="section-label"><span>${esc(text)}</span>${count != null ? `<span class="count">${count}</span>` : ''}</div>`;
 }
 
 function badgeHtml(confidence) {
@@ -619,9 +632,12 @@ function renderSearchResults() {
   const wrap = $('view-search');
   wrap.innerHTML = '';
   if (!state.results.length) {
-    wrap.innerHTML = '<div class="empty-tip">无结果</div>';
+    wrap.innerHTML = '<div class="empty-tip">没有找到结果，换个关键词试试</div>';
     return;
   }
+  wrap.insertAdjacentHTML('beforeend',
+    `<div class="page-head"><h1>B 站直搜</h1><p>「${esc(state.keyword || '')}」· ${state.results.length} 个结果（已按音乐相关性排序）</p></div>`
+    + sectionLabelHtml('视频结果', state.results.length));
   state.results.forEach((r) => {
     const track = makeTrackFromSearch(r);
     const row = document.createElement('div');
@@ -903,8 +919,8 @@ function ensureVisualizer() {
 }
 
 function startVisualizer() {
-  // 沉浸层打开时启动（不再是独立 view，别再用 view 判断）
-  if (!isNowOpen()) return;
+  // 只在「全屏可视化」打开时运行
+  if (!isVizOpen()) return;
   const viz = ensureVisualizer();
   if (viz) viz.start();
 }
@@ -913,40 +929,64 @@ function stopVisualizer() {
   if (state.visualizer) state.visualizer.stop();
 }
 
-// 播放/暂停联动可视化（只在播放中页面运行时生效）
-source.on('play', () => { if (isNowOpen()) startVisualizer(); });
+source.on('play', () => { if (isVizOpen()) startVisualizer(); });
 source.on('pause', () => stopVisualizer());
 
-// ---- 可视化全屏覆盖 ----
-const vizSide = $('viz-side');
-const vizExpandBtn = $('viz-expand');
-
-function setVizExpanded(on) {
-  if (!vizSide) return;
-  vizSide.classList.toggle('expanded', on);
-  if (vizExpandBtn) {
-    vizExpandBtn.innerHTML = on
-      ? '<svg class="icon"><use href="#i-collapse"/></svg>'
-      : '<svg class="icon"><use href="#i-expand"/></svg>';
-    vizExpandBtn.title = on ? '退出全屏（Esc）' : '全屏可视化';
-    vizExpandBtn.setAttribute('aria-label', vizExpandBtn.title);
-  }
-  if (on) startVisualizer();
-  else if (state.view !== 'now') stopVisualizer();
+// ---- 全屏可视化（默认关闭，打开即全屏）----
+function isVizOpen() {
+  const el = $('viz-full');
+  return !!el && el.classList.contains('open');
 }
 
-function collapseViz() { setVizExpanded(false); }
+function openViz() {
+  const el = $('viz-full');
+  if (!el) return;
+  el.classList.add('open');
+  el.setAttribute('aria-hidden', 'false');
+  startVisualizer();
+}
 
-vizExpandBtn?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  setVizExpanded(!vizSide.classList.contains('expanded'));
-});
-// Esc 退出全屏
+function closeViz() {
+  const el = $('viz-full');
+  if (!el) return;
+  el.classList.remove('open');
+  el.setAttribute('aria-hidden', 'true');
+  stopVisualizer();
+}
+
+function toggleViz() { if (isVizOpen()) closeViz(); else openViz(); }
+
+$('np-viz-btn')?.addEventListener('click', toggleViz);
+$('viz-close')?.addEventListener('click', closeViz);
+
+// Esc：先关可视化，再收沉浸层
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (vizSide && vizSide.classList.contains('expanded')) { setVizExpanded(false); return; }
+  if (isVizOpen()) { closeViz(); return; }
   if (isNowOpen()) closeNow();
 });
+
+// ---- 沉浸层：鼠标到窗口顶部才显示窗口控制 ----
+(() => {
+  const layer = $('now-layer');
+  const ctl = $('np-winctl');
+  if (!layer || !ctl) return;
+  let hideTimer = null;
+  layer.addEventListener('mousemove', (e) => {
+    if (e.clientY <= 56) {
+      layer.classList.add('peek');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => layer.classList.remove('peek'), 2200);
+    } else if (e.clientY > 110) {
+      layer.classList.remove('peek');
+    }
+  });
+  layer.addEventListener('mouseleave', () => layer.classList.remove('peek'));
+})();
+
+$('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());
+$('np-win-max')?.addEventListener('click', () => api.appWindow.toggleMaximize());
+$('np-win-close')?.addEventListener('click', () => api.appWindow.close());
 
 // ---------------------------------------------------------------------------
 // 迷你浏览器联动：收到 bvid → 取详情 → 入队播放
