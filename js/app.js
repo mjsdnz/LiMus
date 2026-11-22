@@ -1031,6 +1031,11 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 function paintNowPlaying(track) {
   if (!track) return;
   applyCoverImg($('np-cover'), track);
+  // 环境光：把封面作为模糊背景（取不到封面时清空，回落到默认深色）
+  const glow = $('np-glow');
+  if (glow && $('np-cover') && $('np-cover').src) {
+    glow.style.backgroundImage = `url("${$('np-cover').src}")`;
+  }
   $('np-title').textContent = track.title || '未播放';
   $('np-artist').textContent = track.artistText || '';
   const badges = [];
