@@ -33,6 +33,9 @@ contextBridge.exposeInMainWorld('biliAPI', {
 
   // 迷你浏览器
   openMiniBrowser: () => ipcRenderer.invoke('open-mini-browser'),
+  // 系统交互（右键菜单用）
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
   // 迷你浏览器点「收听」送来的 bvid
   onListenCurrent: (cb) => ipcRenderer.on('bili-listen-current', (_e, bvid) => cb(bvid)),
 });

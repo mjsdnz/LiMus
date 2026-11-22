@@ -239,32 +239,19 @@ img { display: block; }
 }
 .icon-btn-primary:hover { background: var(--gradient-accent); filter: brightness(1.1); }
 
-/* ---- 可视化区 ---- */
-#viz-area {
-  flex: none; height: 0; overflow: hidden;
-  background: radial-gradient(ellipse at 50% 0%, rgba(59, 130, 246, 0.10), transparent 70%), var(--bg);
-  transition: height 240ms var(--ease);
-}
-#viz-area.expanded { height: var(--viz-h); border-bottom: 1px solid var(--border); }
-#viz-canvas { width: 100%; height: 100%; display: block; }
-
-/* ---- 内容 + 歌词 ---- */
-#content-row { flex: 1; display: flex; min-height: 0; overflow: hidden; }
-
+/* ---- 内容（单列，不再有歌词侧栏） ---- */
 #content {
   flex: 1; min-width: 0; min-height: 0;
   overflow-y: auto; overscroll-behavior: contain;
   padding: var(--s5) var(--s5) var(--s6);
 }
-#content::-webkit-scrollbar, .lyrics-body::-webkit-scrollbar { width: 10px; }
-#content::-webkit-scrollbar-thumb, .lyrics-body::-webkit-scrollbar-thumb {
+#content::-webkit-scrollbar { width: 10px; }
+#content::-webkit-scrollbar-thumb {
   background: var(--surface-3); border-radius: var(--r-pill);
   border: 3px solid var(--bg);
 }
-#content::-webkit-scrollbar-thumb:hover, .lyrics-body::-webkit-scrollbar-thumb:hover {
-  background: var(--border-strong);
-}
-#content::-webkit-scrollbar-track, .lyrics-body::-webkit-scrollbar-track { background: transparent; }
+#content::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
+#content::-webkit-scrollbar-track { background: transparent; }
 
 .view { display: none; }
 .view.active { display: block; animation: fade-in 180ms var(--ease); }
@@ -363,29 +350,78 @@ img { display: block; }
 .badge-ok { background: rgba(52, 211, 153, 0.14); color: var(--ok); }
 
 /* ================= 歌词面板 ================= */
-#lyrics-panel {
-  width: var(--lyrics-w); flex: none;
-  display: flex; flex-direction: column; min-height: 0;
-  border-left: 1px solid var(--border);
-  background: var(--surface-1);
-  transition: width 200ms var(--ease), opacity 200ms var(--ease);
+/* ================= 播放中（独立页面） ================= */
+#view-now { display: none; }
+#view-now.active { display: flex; flex-direction: column; gap: var(--s4); min-height: 100%; }
+
+.np-head { display: flex; gap: var(--s5); align-items: flex-start; }
+#np-cover {
+  width: 168px; height: 168px; flex: none;
+  border-radius: var(--r-md);
+  object-fit: cover;
+  background: var(--surface-3);
+  box-shadow: var(--shadow-3);
 }
-#lyrics-panel.collapsed { width: 0; border-left: none; opacity: 0; pointer-events: none; }
-.lyrics-head {
-  height: 44px; flex: none;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 0 var(--s3) 0 var(--s4);
-  font-size: 12px; font-weight: 600; color: var(--text-3); letter-spacing: 0.04em;
+.np-meta { flex: 1; min-width: 0; padding-top: var(--s2); }
+#np-title {
+  font-size: 24px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.25;
+  overflow: hidden; text-overflow: ellipsis; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-#lyrics-panel.collapsed .lyrics-head { display: none; }
-.lyrics-head #lyrics-toggle { transform: rotate(180deg); }
-#lyrics-panel.collapsed .lyrics-head #lyrics-toggle { transform: none; }
-.lyrics-body { flex: 1; min-height: 0; overflow-y: auto; padding: var(--s3) var(--s4) var(--s6); }
+#np-artist { margin-top: var(--s2); font-size: 15px; color: var(--text-2); }
+.np-badges { display: flex; gap: var(--s2); margin-top: var(--s3); min-height: 20px; }
+.np-actions { display: flex; gap: var(--s2); margin-top: var(--s5); }
+
+/* 歌词主区 + 可视化右侧栏 */
+.np-body { flex: 1; min-height: 0; display: flex; gap: var(--s4); }
+
+.np-lyrics {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  padding-right: var(--s2);
+}
 #lyrics-current {
-  font-size: 15px; line-height: 1.75; font-weight: 500;
+  font-size: 24px; line-height: 1.55; font-weight: 600;
   color: var(--text); letter-spacing: 0.01em;
 }
-#lyrics-next { margin-top: var(--s3); font-size: 13px; line-height: 1.7; color: var(--text-3); white-space: pre-wrap; }
+#lyrics-next {
+  margin-top: var(--s3); font-size: 15px; line-height: 1.6;
+  color: var(--text-3); white-space: pre-wrap;
+}
+
+/* 可视化侧栏：宽 260，和歌词并排；右上角一个按钮切全屏 */
+.np-viz-side {
+  width: 260px; flex: none;
+  position: relative;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 0%, rgba(59, 130, 246, 0.12), transparent 70%), var(--surface-1);
+}
+#viz-canvas { width: 100%; height: 100%; display: block; }
+
+.viz-expand {
+  position: absolute; top: var(--s2); right: var(--s2);
+  width: 28px; height: 28px;
+  background: color-mix(in srgb, var(--surface-1) 60%, transparent);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(6px);
+  opacity: .55; transition: opacity var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.np-viz-side:hover .viz-expand, .viz-expand:focus-visible { opacity: 1; }
+.viz-expand:hover { background: var(--surface-3); }
+
+/* 全屏模式：整个界面被可视化覆盖 */
+.np-viz-side.expanded {
+  position: fixed; inset: 0; z-index: 1500;
+  width: auto; border-radius: 0; border: none;
+  background: radial-gradient(ellipse at 50% 20%, rgba(59, 130, 246, 0.16), transparent 65%), var(--bg);
+}
+.np-viz-side.expanded .viz-expand {
+  opacity: 1; top: var(--s4); right: var(--s4);
+  width: 34px; height: 34px;
+}
 
 /* ================= 播放条 ================= */
 #player-bar {
@@ -398,8 +434,11 @@ img { display: block; }
 }
 #now-playing {
   display: flex; align-items: center; gap: var(--s3);
-  width: 260px; flex: none; min-width: 0;
+  width: 280px; flex: none; min-width: 0;
+  cursor: pointer; border-radius: var(--r-sm); padding: 4px;
+  transition: background var(--dur) var(--ease);
 }
+#now-playing:hover { background: var(--surface-2); }
 #cover-thumb {
   width: 48px; height: 48px; flex: none;
   border-radius: var(--r-sm);
@@ -500,12 +539,40 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px 
 
 /* ================= 窄窗口 ================= */
 @media (max-width: 980px) {
-  #lyrics-panel { width: 260px; }
   #now-playing { width: 200px; }
   .volume-wrap { display: none; }
 }
 @media (max-width: 760px) {
   :root { --sidebar-w: 56px; }
-  #lyrics-panel { display: none; }
   #music-only + .pill-track, .pill-label { display: none; }
 }
+
+/* ================= 右键菜单 ================= */
+#context-menu {
+  position: fixed;
+  z-index: 2000;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-3);
+  backdrop-filter: blur(14px);
+  animation: menu-in 120ms var(--ease);
+}
+@keyframes menu-in { from { opacity: 0; transform: scale(.97) translateY(-2px); } to { opacity: 1; transform: none; } }
+#context-menu .menu-item {
+  display: flex; align-items: center; gap: var(--s2);
+  height: 32px; padding: 0 var(--s2);
+  border-radius: var(--r-sm);
+  font-size: 13px; color: var(--text-2);
+  cursor: pointer; user-select: none;
+  white-space: nowrap;
+}
+#context-menu .menu-item .icon { width: 15px; height: 15px; opacity: .8; }
+#context-menu .menu-item:hover { background: var(--surface-3); color: var(--text); }
+#context-menu .menu-item.danger { color: #F87171; }
+#context-menu .menu-item.danger:hover { background: rgba(248, 113, 113, 0.12); }
+#context-menu .menu-item.disabled { opacity: .4; pointer-events: none; }
+#context-menu .menu-sep { height: 1px; margin: 5px 6px; background: var(--border); }
+#context-menu .menu-shortcut { margin-left: auto; font-size: 11px; color: var(--text-3); }

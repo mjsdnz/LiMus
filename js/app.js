@@ -22,8 +22,6 @@ const state = {
   results: [],      // 当前搜索结果
   view: 'search',
   visualizer: null,
-  vizOn: false,
-  lyricsOn: true,
   lyricEngine: null,
   lyricTimer: null,
   matchToken: 0,    // 匹配竞态控制：切歌后旧匹配结果作废
@@ -107,12 +105,16 @@ function switchView(name) {
   // 切页回到顶部（否则沿用上一页滚动位置，标题被顶栏裁掉）
   const c = $('content');
   if (c) c.scrollTop = 0;
-  // 可视化只在「搜索 / 播放列表」视图有意义；设置、收藏夹自动收起，避免一直占高度
-  if (state.vizOn && name !== 'search' && name !== 'playlist') {
-    state.vizOn = false;
-    $('viz-area').classList.remove('expanded');
-    if (state.visualizer) state.visualizer.stop();
+  // 可视化只属于「播放中」页面：进入则启动，离开则停止（不再和列表抢空间）
+  if (name === 'now') {
+    const cur = state.queue[state.index];
+    if (cur) paintNowPlaying(cur);
+    startVisualizer();
+  } else {
+    stopVisualizer();
+    collapseViz();
   }
+  hideContextMenu();
 }
 
 // ---------------------------------------------------------------------------
@@ -152,6 +154,7 @@ async function startTrack(track) {
   $('track-title').textContent = track.title;
   $('track-artist').textContent = track.artistText;
   applyCoverImg($('cover-thumb'), track);
+  paintNowPlaying(track);
   markPlayingRow(track.bvid);
 
   if (!state.queue.includes(track)) {
@@ -210,6 +213,7 @@ async function startTrack(track) {
       applyCoverImg($('cover-thumb'), track);
       $('track-title').textContent = track.title;
       $('track-artist').textContent = track.artistText;
+      paintNowPlaying(track);
       toast(`已匹配：${track.title} - ${track.artistText}`);
     }
   } catch (e) {
@@ -221,7 +225,6 @@ async function startTrack(track) {
 }
 
 /** 歌词加载优先级：auto=网络(netLyric)优先，失败用CC字幕；cc/net 按配置锁定 */
-// 版权/制作信息行（音乐平台歌词开头常见）：显示成歌词很难看，统一剔除
 // 版权/制作信息行（音乐平台歌词开头常见）：显示成歌词很难看，统一剔除。
 // 两段判定：
 //   1) 行首是 credits 关键词（词:曲:作词:作词 : 等）
@@ -371,10 +374,8 @@ if (volumeEl) {
   volumeEl.addEventListener('dblclick', () => { volumeEl.value = 100; source.setVolume(1); });
 }
 
-// 歌词面板收起/展开
-$('lyrics-toggle')?.addEventListener('click', () => {
-  $('lyrics-panel').classList.toggle('collapsed');
-});
+// 点播放条左侧（封面/歌名）→ 打开「播放中」页面
+$('now-playing').addEventListener('click', () => switchView('now'));
 
 function nextTrack() {
   if (state.index < state.queue.length - 1) playIndex(state.index + 1);
@@ -473,6 +474,8 @@ function updatePlaylistView() {
   state.queue.forEach((t, i) => {
     const row = document.createElement('div');
     row.className = 'result-row' + (i === state.index ? ' playing' : '');
+    row.dataset.queueIndex = String(i);
+    row.dataset.bvid = t.bvid || '';
     row.innerHTML = `
       <img class="result-cover" alt="" />
       <div><div class="result-title">${esc(t.title)}</div>
@@ -514,35 +517,69 @@ async function loadFavs() {
 }
 
 // ---------------------------------------------------------------------------
-// 可视化：bili-source Analyser 包装成 audioEngine 兼容对象
+// 可视化：「播放中」页面的画布（进出该页面时启停）
 // ---------------------------------------------------------------------------
-function toggleVisualizer() {
-  state.vizOn = !state.vizOn;
-  $('viz-area').classList.toggle('expanded', state.vizOn);
-  if (state.vizOn) {
-    if (!state.visualizer) {
-      // Visualizer 期望 audioEngine.getFrequencyData()；用 analyser 包装
-      const analyser = source.getAnalyser();
-      const buf = new Uint8Array(analyser.frequencyBinCount);
-      const engineLike = {
-        getFrequencyData() {
-          analyser.getByteFrequencyData(buf);
-          return buf;
-        },
-      };
-      state.visualizer = new Visualizer($('viz-canvas'), engineLike, { mode: 'local' });
-    }
-    // 无条件 start：静默态由 visualizer 内部 10fps 降帧兜底；
-    // 之前条件在 source.playing 上，首次点击时偶发不启动（AudioContext 恢复竞态）
-    if (state.visualizer) state.visualizer.start();
-  } else if (state.visualizer) {
-    state.visualizer.stop();
-  }
+function ensureVisualizer() {
+  if (state.visualizer) return state.visualizer;
+  const canvas = $('viz-canvas');
+  if (!canvas) return null;
+  // Visualizer 期望 audioEngine.getFrequencyData()；用 analyser 包装
+  const analyser = source.getAnalyser();
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+  const engineLike = {
+    getFrequencyData() {
+      analyser.getByteFrequencyData(buf);
+      return buf;
+    },
+  };
+  state.visualizer = new Visualizer(canvas, engineLike, { mode: 'local' });
+  return state.visualizer;
 }
-$('btn-viz').addEventListener('click', toggleVisualizer);
-// 播放/暂停联动可视化启停
-source.on('play', () => state.vizOn && state.visualizer && state.visualizer.start());
-source.on('pause', () => state.vizOn && state.visualizer && state.visualizer.stop());
+
+function startVisualizer() {
+  if (state.view !== 'now') return;
+  const viz = ensureVisualizer();
+  if (viz) viz.start();
+}
+
+function stopVisualizer() {
+  if (state.visualizer) state.visualizer.stop();
+}
+
+// 播放/暂停联动可视化（只在播放中页面运行时生效）
+source.on('play', () => { if (state.view === 'now') startVisualizer(); });
+source.on('pause', () => stopVisualizer());
+
+// ---- 可视化全屏覆盖 ----
+const vizSide = $('viz-side');
+const vizExpandBtn = $('viz-expand');
+
+function setVizExpanded(on) {
+  if (!vizSide) return;
+  vizSide.classList.toggle('expanded', on);
+  if (vizExpandBtn) {
+    vizExpandBtn.innerHTML = on
+      ? '<svg class="icon"><use href="#i-collapse"/></svg>'
+      : '<svg class="icon"><use href="#i-expand"/></svg>';
+    vizExpandBtn.title = on ? '退出全屏（Esc）' : '全屏可视化';
+    vizExpandBtn.setAttribute('aria-label', vizExpandBtn.title);
+  }
+  if (on) startVisualizer();
+  else if (state.view !== 'now') stopVisualizer();
+}
+
+function collapseViz() { setVizExpanded(false); }
+
+vizExpandBtn?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setVizExpanded(!vizSide.classList.contains('expanded'));
+});
+// Esc 退出全屏
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && vizSide && vizSide.classList.contains('expanded')) {
+    setVizExpanded(false);
+  }
+});
 
 // ---------------------------------------------------------------------------
 // 迷你浏览器联动：收到 bvid → 取详情 → 入队播放
@@ -598,6 +635,170 @@ function updateLoginBadge() {
   el.textContent = on ? '已登录' : '未登录';
   el.className = 'badge ' + (on ? 'badge-ok' : 'badge-dim');
 }
+
+// ---------------------------------------------------------------------------
+// 播放中页面渲染 + 右键菜单
+// ---------------------------------------------------------------------------
+/** 把当前曲目画到「播放中」页面 */
+function paintNowPlaying(track) {
+  if (!track) return;
+  applyCoverImg($('np-cover'), track);
+  $('np-title').textContent = track.title || '未播放';
+  $('np-artist').textContent = track.artistText || '';
+  const badges = [];
+  if (track.confidence === 'high') badges.push('<span class="badge high">已匹配</span>');
+  else if (track.confidence === 'low') badges.push('<span class="badge low">低置信匹配</span>');
+  else badges.push('<span class="badge raw">未匹配</span>');
+  if (track.musicScore != null) badges.push(`<span class="badge ${track.musicScore >= 7 ? 'rel-high' : track.musicScore >= 4 ? 'rel-mid' : 'rel-low'}">♪ ${track.musicScore}</span>`);
+  if (track.qualityId) badges.push(`<span class="badge badge-dim">${qualityLabel(track.qualityId)}</span>`);
+  $('np-badges').innerHTML = badges.join('');
+}
+
+function qualityLabel(id) {
+  return ({ 30280: 'FLAC', 30232: 'AAC 192k', 30216: 'AAC 64k', 30250: '杜比', 30251: '杜比' })[id] || '音频';
+}
+
+/** 当前曲目的 B 站链接 */
+function currentBiliUrl(track) {
+  return track && track.bvid ? `https://www.bilibili.com/video/${track.bvid}` : '';
+}
+
+async function copyText(text) {
+  if (!text) return toast('没有可复制的内容');
+  try {
+    await api.copyText(text);
+    toast('已复制');
+  } catch { toast('复制失败'); }
+}
+
+async function openExternal(url) {
+  if (!url) return toast('没有可打开的链接');
+  try { await api.openExternal(url); } catch { toast('打开失败'); }
+}
+
+// ---- 通用右键菜单 ----
+let menuOpen = false;
+
+function hideContextMenu() {
+  const menu = $('context-menu');
+  if (menu) menu.classList.add('hidden');
+  menuOpen = false;
+}
+
+/**
+ * @param {number} x clientX
+ * @param {number} y clientY
+ * @param {Array<{label?: string, icon?: string, action?: Function, danger?: boolean, sep?: boolean}>} items
+ */
+function showContextMenu(x, y, items) {
+  const menu = $('context-menu');
+  menu.innerHTML = '';
+  for (const it of items) {
+    if (it.sep) { menu.insertAdjacentHTML('beforeend', '<div class="menu-sep"></div>'); continue; }
+    const el = document.createElement('div');
+    el.className = 'menu-item' + (it.danger ? ' danger' : '');
+    el.innerHTML = `${it.icon ? `<svg class="icon"><use href="#${it.icon}"/></svg>` : ''}<span>${esc(it.label)}</span>${it.shortcut ? `<span class="menu-shortcut">${esc(it.shortcut)}</span>` : ''}`;
+    el.addEventListener('click', async () => { hideContextMenu(); try { await it.action?.(); } catch (e) { toast(e.message || '操作失败'); } });
+    menu.appendChild(el);
+  }
+  menu.classList.remove('hidden');
+  menuOpen = true;
+  // 贴边翻转，避免超出窗口
+  const rect = menu.getBoundingClientRect();
+  const px = Math.min(x, window.innerWidth - rect.width - 8);
+  const py = Math.min(y, window.innerHeight - rect.height - 8);
+  menu.style.left = Math.max(6, px) + 'px';
+  menu.style.top = Math.max(6, py) + 'px';
+}
+
+/** 曲目行的菜单项 */
+function trackMenuItems(track, opts = {}) {
+  const items = [
+    { label: '立即播放', icon: 'i-play', action: () => startTrack(track) },
+    { label: '下一首播放', icon: 'i-queue', action: () => queueNext(track) },
+  ];
+  if (opts.queueIndex != null) {
+    items.push({ sep: true }, { label: '从播放列表移除', icon: 'i-trash', danger: true, action: () => removeFromQueue(opts.queueIndex) });
+  }
+  items.push(
+    { sep: true },
+    { label: '复制歌名', icon: 'i-copy', action: () => copyText(track.title) },
+    { label: '复制 B 站链接', icon: 'i-link', action: () => copyText(currentBiliUrl(track)) },
+    { label: '在浏览器打开', icon: 'i-external', action: () => openExternal(currentBiliUrl(track)) },
+  );
+  return items;
+}
+
+/** 插到当前曲目之后播放 */
+function queueNext(track) {
+  const exists = state.queue.indexOf(track);
+  if (exists >= 0) state.queue.splice(state.queue.indexOf(track), 1);
+  state.queue.splice(state.index + 1, 0, track);
+  updatePlaylistView();
+  saveQueue();
+  toast('已加入下一首');
+}
+
+/** 从队列移除（当前播放项移除后自动播放下一个） */
+function removeFromQueue(i) {
+  if (i < 0 || i >= state.queue.length) return;
+  const wasCurrent = i === state.index;
+  state.queue.splice(i, 1);
+  if (state.queue.length === 0) {
+    state.index = -1;
+    source.pause();
+  } else if (i < state.index) {
+    state.index--;
+  } else if (wasCurrent) {
+    state.index = Math.min(i, state.queue.length - 1);
+    playIndex(state.index);
+  }
+  updatePlaylistView();
+  saveQueue();
+}
+
+// ---- 菜单事件绑定（委托到 document）----
+document.addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.result-row');
+  if (row) {
+    e.preventDefault();
+    const inQueue = row.dataset.queueIndex != null;
+    const track = inQueue
+      ? state.queue[Number(row.dataset.queueIndex)]
+      : state.results.find(r => r.bvid === row.dataset.bvid);
+    if (!track) return;
+    const t = inQueue ? track : makeTrackFromSearch(track);
+    showContextMenu(e.clientX, e.clientY, trackMenuItems(t, { queueIndex: inQueue ? Number(row.dataset.queueIndex) : null }));
+    return;
+  }
+  if (e.target.closest('#now-playing')) {
+    e.preventDefault();
+    const track = state.queue[state.index];
+    if (!track) return;
+    showContextMenu(e.clientX, e.clientY, [
+      { label: '打开播放中', icon: 'i-disc', action: () => switchView('now') },
+      { label: '下一首播放', icon: 'i-queue', action: () => queueNext(track) },
+      { sep: true },
+      { label: '复制歌名', icon: 'i-copy', action: () => copyText(track.title) },
+      { label: '复制 B 站链接', icon: 'i-link', action: () => copyText(currentBiliUrl(track)) },
+      { label: '在浏览器打开', icon: 'i-external', action: () => openExternal(currentBiliUrl(track)) },
+    ]);
+  }
+});
+document.addEventListener('click', (e) => { if (menuOpen && !e.target.closest('#context-menu')) hideContextMenu(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hideContextMenu(); });
+window.addEventListener('blur', hideContextMenu);
+$('content')?.addEventListener('scroll', hideContextMenu, { passive: true });
+
+// 播放中页面的两个动作按钮
+$('np-open-bili')?.addEventListener('click', () => {
+  const task = state.queue[state.index];
+  openExternal(currentBiliUrl(task));
+});
+$('np-copy-bili')?.addEventListener('click', () => {
+  const task = state.queue[state.index];
+  copyText(currentBiliUrl(task));
+});
 
 // ---------------------------------------------------------------------------
 // 事件绑定与初始化

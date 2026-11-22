@@ -106,6 +106,24 @@ ipcMain.handle('set-config', (_e, patch) => {
 });
 
 // ---------------------------------------------------------------------------
+// IPC：系统交互（右键菜单：复制 / 打开外部链接）
+// ---------------------------------------------------------------------------
+ipcMain.handle('copy-text', (_e, text) => {
+  const { clipboard } = require('electron');
+  clipboard.writeText(String(text || ''));
+  return true;
+});
+
+ipcMain.handle('open-external', async (_e, url) => {
+  // 只允许 http(s)，避免被注入 file:// 等危险协议
+  const u = String(url || '');
+  if (!/^https?:\/\//i.test(u)) throw new Error('仅支持 http(s) 链接');
+  const { shell } = require('electron');
+  await shell.openExternal(u);
+  return true;
+});
+
+// ---------------------------------------------------------------------------
 // IPC：B站请求代理。统一返回 {ok:true, data} | {ok:false, error}
 // ---------------------------------------------------------------------------
 ipcMain.handle('bili-request', async (_e, { name, params }) => {

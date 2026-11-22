@@ -23,8 +23,13 @@ Start-Sleep -Milliseconds 600
 
 # 复查调试端口（9223/9224 是 LiMus 测试端口；9222 若被 msedgewebview2 等其它程序占用则不动）
 foreach ($port in 9223, 9224) {
-  $c = Get-NetTCPConnection -LocalPort $port -State Listen
-  if ($c) { Write-Host "port $port 仍被占用 pid=$($c.OwningProcess)" } else { Write-Host "port $port free" }
+  try {
+    $c = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction Stop
+    if ($c) { Write-Host "port $port 仍被占用 pid=$($c.OwningProcess)" } else { Write-Host "port $port free" }
+  } catch {
+    # CIM 查询偶发不可用（WMI 服务繁忙）时忽略，不影响结束进程
+    Write-Host "port $port 状态未知（CIM 不可用），已跳过检查"
+  }
 }
 
 if ($killed.Count) { Write-Host ("已关闭: " + ($killed -join ', ')) } else { Write-Host '没有需要关闭的进程' }
