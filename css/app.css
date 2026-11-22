@@ -933,3 +933,90 @@ input[type="text"]:focus, input[type="password"]:focus, select:focus {
 }
 .win-btn:hover { background: var(--n4); color: var(--n12); }
 .win-btn-close:hover { background: #E5484D; color: #fff; }
+
+/* ==========================================================================
+   v3 玻璃分层：去掉 1px 硬边，用「半透明 + 背景模糊 + 渐隐分隔」表达层级
+   ========================================================================== */
+
+/* 底层：让内容区有可被模糊的背景光，玻璃才有东西可透 */
+#main-col {
+  background:
+    radial-gradient(1000px 420px at 20% -12%, rgba(59, 130, 246, 0.07), transparent 62%),
+    radial-gradient(800px 380px at 92% 4%, rgba(99, 102, 241, 0.055), transparent 60%),
+    var(--n1);
+}
+
+/* 顶栏：玻璃条，不用实线分隔，只在下方留一圈柔光 */
+#topbar {
+  background: linear-gradient(180deg, rgba(13, 15, 20, 0.82), rgba(13, 15, 20, 0.58));
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border-bottom: none;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.035), 0 10px 24px -18px rgba(0, 0, 0, 0.9);
+  z-index: 20;
+}
+
+/* 侧栏：去掉右边硬线，改为向内渐隐的阴影 */
+#sidebar {
+  background: linear-gradient(180deg, rgba(13, 15, 20, 0.94), rgba(13, 15, 20, 0.8));
+  border-right: none;
+  box-shadow: 1px 0 0 rgba(255, 255, 255, 0.035), 12px 0 28px -22px rgba(0, 0, 0, 0.9);
+  z-index: 20;
+}
+
+/* 播放条：玻璃板浮在内容之上 */
+#player-bar {
+  background: linear-gradient(0deg, rgba(13, 15, 20, 0.92), rgba(13, 15, 20, 0.66));
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-top: none;
+  box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.04), 0 -18px 40px -26px rgba(0, 0, 0, 0.95);
+  z-index: 20;
+}
+
+/* 可视化侧栏：半透明玻璃卡片，去掉实边框 */
+.np-viz-side {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.10), transparent 62%),
+    linear-gradient(180deg, rgba(30, 35, 46, 0.5), rgba(16, 18, 24, 0.62));
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 16px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 18px 40px -24px rgba(0, 0, 0, 0.95);
+}
+.np-viz-side.expanded { border: none; border-radius: 0; }
+
+/* 分隔线改为两端渐隐（不再通栏硬线） */
+.search-crumb,
+.fav-tabs {
+  border-bottom: none;
+  position: relative;
+}
+.search-crumb::after,
+.fav-tabs::after {
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08) 12%, rgba(255, 255, 255, 0.08) 88%, transparent);
+}
+
+/* 卡片：更轻的玻璃感，避免"贴纸"效果 */
+.card {
+  background: linear-gradient(180deg, rgba(30, 35, 46, 0.4), rgba(18, 21, 28, 0.5));
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 34px -26px rgba(0, 0, 0, 0.9);
+}
+
+/* 输入控件与按钮：轻微玻璃、描边降级为白透明 */
+input[type="text"], input[type="password"], select {
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.segmented, .pill-toggle, .btn-ghost, .icon-btn, .fav-tab {
+  border-color: rgba(255, 255, 255, 0.07);
+}
+.segmented { background: rgba(255, 255, 255, 0.035); }
+.segmented button.active { background: rgba(255, 255, 255, 0.075); box-shadow: none; }
+
+/* 窗口四周不再有自绘描边（保留系统圆角） */
+#shell { background: transparent; }
