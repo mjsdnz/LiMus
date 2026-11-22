@@ -19,8 +19,15 @@ contextBridge.exposeInMainWorld('biliAPI', {
   subtitle: (a, b) => typeof a === 'object' && a !== null
     ? callBili('biliSubtitle', a)
     : callBili('biliSubtitle', { bvid: a, cid: b }),
-  // 收藏夹：传 metaId 取内容，不传则取收藏夹列表
+  // B 站收藏夹（在线）：传 metaId 取内容，不传则取收藏夹列表
   favs: (metaId) => callBili('biliFavList', metaId ? { metaId } : {}),
+
+  // 本地收藏（本机，与 B 站收藏分立）
+  localFavs: {
+    list: () => ipcRenderer.invoke('local-favs-list'),
+    toggle: (track) => ipcRenderer.invoke('local-favs-toggle', track),
+    remove: (bvid) => ipcRenderer.invoke('local-favs-remove', bvid),
+  },
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),
   netLyric: (id) => callBili('netLyric', { id }),

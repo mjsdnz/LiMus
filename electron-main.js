@@ -11,26 +11,115 @@ let miniBrowserWin = null; // 迷你浏览器窗口引用，防重复创建
 
 // ---------------------------------------------------------------------------
 // 配置持久化：userData/config.json
+//   敏感字段（SESSDATA / buvid3）用 Windows DPAPI 加密后存盘：
+//   Electron safeStorage → DPAPI（绑定当前 Windows 用户，拷走文件也解不开）
+//   落盘格式： "sessdata": "enc:<base64>"
 // ---------------------------------------------------------------------------
+const { safeStorage } = require('electron');
+
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
 const DEFAULT_CONFIG = { sessdata: '', buvid3: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto' };
+const ENC_PREFIX = 'enc:';
 
-function loadConfig() {
+/** 明文 → DPAPI 密文（不可用或空值时原样返回） */
+function encSecret(s) {
+  if (!s) return '';
   try {
-    return { ...DEFAULT_CONFIG, ...JSON.parse(fs.readFileSync(configPath(), 'utf-8')) };
-  } catch {
-    return { ...DEFAULT_CONFIG };
+    if (safeStorage.isEncryptionAvailable()) {
+      return ENC_PREFIX + safeStorage.encryptString(String(s)).toString('base64');
+    }
+  } catch (e) { console.warn('[main] 加密失败，回退明文:', e.message); }
+  return s;
+}
+
+/** DPAPI 密文 → 明文（失败返回空串，视为未登录） */
+function decSecret(s) {
+  if (!s) return '';
+  if (!String(s).startsWith(ENC_PREFIX)) return s;   // 兼容旧的明文配置
+  try {
+    return safeStorage.decryptString(Buffer.from(String(s).slice(ENC_PREFIX.length), 'base64'));
+  } catch (e) {
+    console.warn('[main] 解密失败（可能换了 Windows 用户或配置被改动）:', e.message);
+    return '';
   }
 }
+
+function loadConfig() {
+  let raw = { ...DEFAULT_CONFIG };
+  try { raw = { ...raw, ...JSON.parse(fs.readFileSync(configPath(), 'utf-8')) }; } catch { /* 首次运行 */ }
+  // 旧版明文配置：读入后立刻加密重写（迁移）
+  const hadPlain = (raw.sessdata && !String(raw.sessdata).startsWith(ENC_PREFIX))
+    || (raw.buvid3 && !String(raw.buvid3).startsWith(ENC_PREFIX));
+  const cfg = { ...raw, sessdata: decSecret(raw.sessdata), buvid3: decSecret(raw.buvid3) };
+  if (hadPlain) { setTimeout(() => saveConfig(cfg), 0); }
+  return cfg;
+}
+
+/** 落盘时加密敏感字段（内存里始终是明文，供 API 层使用） */
 function saveConfig(cfg) {
   try {
     fs.mkdirSync(path.dirname(configPath()), { recursive: true });
-    fs.writeFileSync(configPath(), JSON.stringify(cfg, null, 2), 'utf-8');
+    const onDisk = { ...cfg, sessdata: encSecret(cfg.sessdata), buvid3: encSecret(cfg.buvid3) };
+    fs.writeFileSync(configPath(), JSON.stringify(onDisk, null, 2), 'utf-8');
   } catch (e) {
     console.error('[main] 保存配置失败:', e);
   }
 }
 let config = null; // 在 ready 后初始化
+
+// ---------------------------------------------------------------------------
+// 本地收藏：userData/local-favs.json（与 B 站收藏夹完全分立，暂不做同步）
+//   存的是播放所需的曲目快照；音频地址不存（播放时重新取签名 URL）
+// ---------------------------------------------------------------------------
+const localFavsPath = () => path.join(app.getPath('userData'), 'local-favs.json');
+let localFavs = [];
+
+function loadLocalFavs() {
+  try {
+    const arr = JSON.parse(fs.readFileSync(localFavsPath(), 'utf-8'));
+    localFavs = Array.isArray(arr) ? arr : [];
+  } catch { localFavs = []; }
+  return localFavs;
+}
+
+function saveLocalFavs() {
+  try {
+    fs.mkdirSync(path.dirname(localFavsPath()), { recursive: true });
+    fs.writeFileSync(localFavsPath(), JSON.stringify(localFavs, null, 2), 'utf-8');
+  } catch (e) { console.error('[main] 保存本地收藏失败:', e); }
+}
+
+/** 只保留重放需要的字段，避免把临时状态写进收藏 */
+function slimTrack(t) {
+  const keys = ['bvid', 'cid', 'rawTitle', 'title', 'artistText', 'upName',
+    'coverBili', 'coverNet', 'duration', 'confidence', 'canonical',
+    'songSource', 'netSongId', 'qqSongMid', 'album', 'musicScore'];
+  const out = {};
+  for (const k of keys) if (t[k] !== undefined) out[k] = t[k];
+  out.savedAt = Date.now();
+  return out;
+}
+
+ipcMain.handle('local-favs-list', () => localFavs);
+
+ipcMain.handle('local-favs-toggle', (_e, track) => {
+  if (!track || !track.bvid) return { ok: false, error: '无效曲目' };
+  const i = localFavs.findIndex((x) => x.bvid === track.bvid);
+  if (i >= 0) {
+    localFavs.splice(i, 1);
+    saveLocalFavs();
+    return { ok: true, added: false, list: localFavs };
+  }
+  localFavs.unshift(slimTrack(track));
+  saveLocalFavs();
+  return { ok: true, added: true, list: localFavs };
+});
+
+ipcMain.handle('local-favs-remove', (_e, bvid) => {
+  localFavs = localFavs.filter((x) => x.bvid !== bvid);
+  saveLocalFavs();
+  return { ok: true, list: localFavs };
+});
 
 // ---------------------------------------------------------------------------
 // B站 API 层（js/bilibili/api.js 由另一 agent 提供，CommonJS；容错占位）
@@ -61,6 +150,7 @@ function createWindow() {
 
 app.whenReady().then(() => {
   config = loadConfig();
+  loadLocalFavs();
   // 把已加载配置交给 api 层（Cookie 等），失败不影响启动
   try { bili && bili.initConfig && bili.initConfig(config); } catch (e) { console.warn('[main] initConfig 失败:', e.message); }
 
@@ -100,14 +190,21 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 // ---------------------------------------------------------------------------
 // IPC：配置
 // ---------------------------------------------------------------------------
-ipcMain.handle('get-config', () => config);
+/** 交给渲染层的配置：敏感字段剥离，只暴露"是否已登录" */
+function publicConfig() {
+  const { sessdata, buvid3, ...rest } = config || {};
+  void buvid3;
+  return { ...rest, hasSession: !!sessdata };
+}
+
+ipcMain.handle('get-config', () => publicConfig());
 
 ipcMain.handle('set-config', (_e, patch) => {
   config = { ...config, ...patch };
   saveConfig(config);
   // 同步给 api 层（Cookie/音质变化）
   try { bili && bili.setConfig && bili.setConfig(patch); } catch (e) { console.warn('[main] api.setConfig 失败:', e.message); }
-  return config;
+  return publicConfig();
 });
 
 // ---------------------------------------------------------------------------
