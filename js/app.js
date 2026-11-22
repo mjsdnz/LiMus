@@ -63,7 +63,14 @@ function restoreQueue() {
     if (!raw) return;
     const { queue, index } = JSON.parse(raw);
     if (Array.isArray(queue) && queue.length) {
-      state.queue = queue;
+      // 旧数据可能已存在重复（历史 bug），恢复时按 bvid 去重
+      const seen = new Set();
+      state.queue = queue.filter((t) => {
+        const k = t && t.bvid;
+        if (!k || seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
       state.index = Math.min(Math.max(0, index), queue.length - 1);
       updatePlaylistView();
     }
@@ -189,7 +196,16 @@ async function startTrack(track) {
   refreshNpFavBtn();
   markPlayingRow(track.bvid);
 
-  if (!state.queue.includes(track)) {
+  // 队列去重按 bvid：搜索结果/收藏页每次渲染都会新建 track 对象，
+  // 用对象引用判断会把同一个视频反复插进队列（用户实测的重复 bug）
+  const existingIdx = state.queue.findIndex((t) => t.bvid === track.bvid);
+  if (existingIdx >= 0) {
+    // 已在队列：复用队列里的对象（保持队列内唯一），合并最新元数据
+    const existing = state.queue[existingIdx];
+    Object.assign(existing, track);
+    track = existing;
+    state.index = existingIdx;
+  } else {
     // 从搜索直接点播：插入到当前索引之后
     state.queue.splice(state.index + 1, 0, track);
     state.index++;
@@ -1103,11 +1119,14 @@ function trackMenuItems(track, opts = {}) {
   return items;
 }
 
-/** 插到当前曲目之后播放 */
+/** 插到当前曲目之后播放（按 bvid 去重，避免同一视频重复入队） */
 function queueNext(track) {
-  const exists = state.queue.indexOf(track);
-  if (exists >= 0) state.queue.splice(state.queue.indexOf(track), 1);
-  state.queue.splice(state.index + 1, 0, track);
+  const exists = state.queue.findIndex((t) => t.bvid === track.bvid);
+  if (exists >= 0) state.queue.splice(exists, 1);
+  // 移除位置在当前之前时索引要回退
+  if (exists >= 0 && exists <= state.index) state.index = Math.max(0, state.index - 1);
+  const insertAt = Math.min(state.queue.length, state.index + 1);
+  state.queue.splice(insertAt, 0, track);
   updatePlaylistView();
   saveQueue();
   toast('已加入下一首');

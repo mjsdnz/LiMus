@@ -77,7 +77,13 @@ let localFavs = [];
 function loadLocalFavs() {
   try {
     const arr = JSON.parse(fs.readFileSync(localFavsPath(), 'utf-8'));
-    localFavs = Array.isArray(arr) ? arr : [];
+    // 按 bvid 去重（历史数据可能有重复条目），保留最早保存的那条
+    const seen = new Set();
+    localFavs = (Array.isArray(arr) ? arr : []).filter((t) => {
+      if (!t || !t.bvid || seen.has(t.bvid)) return false;
+      seen.add(t.bvid);
+      return true;
+    });
   } catch { localFavs = []; }
   return localFavs;
 }
