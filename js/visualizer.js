@@ -20,6 +20,7 @@
  *   渲染进程调 reloadPlugin() 重新 dynamic import（blob URL 绕过缓存）。
  */
 
+import surfacePlugin from './viz-plugins/surface.js';
 import barsPlugin from './viz-plugins/bars.js';
 import wavePlugin from './viz-plugins/wave.js';
 import circularPlugin from './viz-plugins/circular.js';
@@ -27,6 +28,7 @@ import mirrorPlugin from './viz-plugins/mirror.js';
 
 // 内置插件注册表（热重载时动态 import 覆盖）
 const BUILTIN_PLUGINS = {
+  surface: surfacePlugin,
   bars: barsPlugin,
   wave: wavePlugin,
   circular: circularPlugin,
@@ -41,7 +43,7 @@ export class Visualizer {
    * @param {'local'|'external'} [options.mode='local']
    * @param {number}   [options.barCount=32]
    * @param {Function} [options.onStale]
-   * @param {string}   [options.pluginName='bars'] 初始插件名
+   * @param {string}   [options.pluginName='surface'] 初始插件名
    */
   constructor(canvas, audioEngine, options = {}) {
     this.canvas = canvas;
@@ -71,8 +73,8 @@ export class Visualizer {
     this._extSmoothRmsRef = { value: 0 };
 
     // 插件
-    this.pluginName = options.pluginName || 'bars';
-    this.plugin = BUILTIN_PLUGINS[this.pluginName] || barsPlugin;
+    this.pluginName = options.pluginName || 'surface';
+    this.plugin = BUILTIN_PLUGINS[this.pluginName] || surfacePlugin;
 
     this._setupCanvas();
   }
