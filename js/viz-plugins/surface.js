@@ -55,64 +55,58 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
-    // 上块：固定面线在 2/3 高度；动态边**向上**走（与下块同向）
-    // 下块：固定面线贴底边，动态边向上走
-    const topPlane = h * (2 / 3);
+    // 上块：固定面线在 1/3 高度，凹面从画布顶边一直顶到头（不再动）
+    // 下块：从 2/3 处的"分界线"到底边，这条分界线才是随音乐起伏的那根
+    const topPlane = h / 3;
     const botPlane = h;
-    const depthAmp = h * 0.26;     // 上块凹边的活动范围
-    const raiseAmp = h * 0.26;     // 下块凸边的活动范围
+    const dividerBase = h * (2 / 3);
+    const raiseAmp = h * 0.24;     // 分界线的活动范围
 
-    const carve = [], bulge = [];
+    const bulge = [];
     for (let x = 0; x <= w; x += step) {
-      // 上层：正序 → 左边高；动态边向上（与下块同向）
-      carve.push({ x, y: topPlane - fieldAt(x, w, S.levels, false) * depthAmp });
-      // 下层：反序 → 右边高
-      bulge.push({ x, y: botPlane - fieldAt(x, w, S.levels, true) * raiseAmp });
+      // 下块的分界线：反序频谱，响的时候向上抬（右高左低的镜像）
+      bulge.push({ x, y: dividerBase - fieldAt(x, w, S.levels, true) * raiseAmp });
     }
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // ================= ① 上层：凹槽（底边固定，顶边向上动）=================
+    // ================= ① 上层：凹面（从顶边到 1/3，固定不动）=================
+    const topH = topPlane;
     const carvePath = () => {
       ctx.beginPath();
-      smoothPath(ctx, carve);
-      ctx.lineTo(w, topPlane);
-      ctx.lineTo(0, topPlane);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(w, 0);
+      ctx.lineTo(w, topH);
+      ctx.lineTo(0, topH);
       ctx.closePath();
     };
-    carvePath();
 
+    carvePath();
     ctx.fillStyle = '#D4D9E2';                 // 挖进去的底色（比表面深一档）
     ctx.fill();
 
-    // 内侧 accent 淡染（越靠上越深）
+    // 槽内 accent 淡染：越靠近地面越亮
     ctx.save();
     carvePath();
     ctx.clip();
-    const gT = ctx.createLinearGradient(0, topPlane - depthAmp, 0, topPlane);
-    gT.addColorStop(0, rgba(NEU.accent, 0.22));
-    gT.addColorStop(1, rgba(NEU.accent, 0.08));
+    const gT = ctx.createLinearGradient(0, 0, 0, topH);
+    gT.addColorStop(0, 'rgba(140, 146, 160, 0.28)');   // 顶部在阴影里
+    gT.addColorStop(0.55, rgba(NEU.accent, 0.10));
+    gT.addColorStop(1, rgba(NEU.accent, 0.24));        // 底部受光
     ctx.fillStyle = gT;
-    ctx.fillRect(0, 0, w, h);
+    ctx.fillRect(0, 0, w, topH);
     ctx.restore();
 
-    // 顶边：随起伏的暗边（凹槽天花板在影子里）
+    // 地面：1/3 处一条固定的受光亮线
     ctx.beginPath();
-    smoothPath(ctx, carve);
-    ctx.strokeStyle = 'rgba(140, 146, 160, 0.5)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // 底边：固定亮线（凹槽地面受光）
-    ctx.beginPath();
-    ctx.moveTo(0, topPlane);
-    ctx.lineTo(w, topPlane);
+    ctx.moveTo(0, topH);
+    ctx.lineTo(w, topH);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // ================= ③ 下层：凸起 =================
+    // ================= ② 下层：凸起（分界线在动）=================
     // 底边固定在表面上（直），顶边随高度起伏
     const bulgePath = () => {
       ctx.beginPath();
