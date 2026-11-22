@@ -916,3 +916,16 @@ html, body { background: transparent; }
 
 /* 最大化时窗口铺满屏幕，外壳不再需要圆角 */
 body.is-maximized #app { border-radius: 0; }
+
+/* ==========================================================================
+   沉浸层 / 全屏可视化的圆角：它们是 #app 的兄弟节点，不被外壳裁切，
+   之前一直画成直角覆盖在圆角外壳上（只有最大化时才该是直角）。
+   ========================================================================== */
+#now-layer, .viz-full {
+  border-radius: 18px;
+  overflow: hidden;
+}
+body.is-maximized #now-layer,
+body.is-maximized .viz-full {
+  border-radius: 0;
+}

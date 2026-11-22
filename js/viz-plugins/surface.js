@@ -27,7 +27,7 @@ function fieldAt(x, w, levels, phase) {
     wsum += g;
   }
   const v = wsum ? sum / wsum : 0;
-  const drift = 0.045 * Math.sin(x * 0.0045 + phase) + 0.025 * Math.sin(x * 0.011 - phase * 1.6);
+  const drift = 0.05 * Math.sin(x * 0.0045 + phase) + 0.03 * Math.sin(x * 0.011 - phase * 1.6) + 0.012 * Math.sin(x * 0.028 + phase * 2.2);
   return Math.max(0, v + drift);
 }
 
@@ -39,7 +39,7 @@ function bandPath(ctx, w, h, levels, phase, { baseY, amp, thick }) {
   for (let x = 0; x <= w; x += step) {
     const v = fieldAt(x, w, levels, phase);
     const t = baseY - v * amp;
-    const k = thick * (0.55 + v * 1.15);      // 响的地方更胖
+    const k = thick * (0.5 + v * 2.4);      // 响的地方更胖
     top.push({ x, y: t });
     bot.push({ x, y: t + k });
   }
@@ -61,10 +61,10 @@ export default {
     const { smoothValues, lerp } = opts;
 
     // 慢插值 = 黏度
-    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.05);
+    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.22);
     if (!S.init || S.levels.length !== n) { S.levels = smoothValues.slice(); S.init = true; }
-    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.10);
-    S.phase += 0.005;
+    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.30);
+    S.phase += 0.014;
 
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const mid = h * 0.50;
@@ -83,16 +83,23 @@ export default {
     ctx.fill();
 
     // ── 主带 ──
-    const { top, bot } = bandPath(ctx, w, h, S.levels, S.phase, { baseY: mid, amp: h * 0.30, thick: h * 0.13 });
+    const { top, bot } = bandPath(ctx, w, h, S.levels, S.phase, { baseY: mid, amp: h * 0.34, thick: h * 0.075 });
 
-    // 主体：同色 + 下方大投影（软陶浮起）
-    ctx.save();
-    ctx.shadowColor = 'rgba(146, 152, 162, 0.65)';
-    ctx.shadowBlur = 34;
-    ctx.shadowOffsetY = 18;
+    // 主体：新拟物双阴影 —— 左上白光 + 右下暗影，再叠本体（凸起感）
     ctx.fillStyle = NEU.base;
+    ctx.save();
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.98)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetX = -12;
+    ctx.shadowOffsetY = -12;
+    ctx.fill();
+    ctx.shadowColor = 'rgba(140, 146, 158, 0.85)';
+    ctx.shadowBlur = 30;
+    ctx.shadowOffsetX = 14;
+    ctx.shadowOffsetY = 18;
     ctx.fill();
     ctx.restore();
+    ctx.fill();
 
     // 带内渐变：上亮下暗 + accent 淡染
     ctx.save();
