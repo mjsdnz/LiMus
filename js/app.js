@@ -1,0 +1,469 @@
+/**
+ * 浮音 BiliMusic — 渲染层主逻辑
+ * 视图切换 / 搜索 / 播放队列 / 歌词 / 封面 / 匹配 / 可视化 / 迷你浏览器联动。
+ */
+import { parseTitle } from './bilibili/title-parser.js';
+import { matchMusic } from './bilibili/matcher.js';
+import { BiliSource } from './bili-source.js';
+import { Visualizer } from './visualizer.js';
+import { LyricsEngine } from './lyrics-engine.js';
+
+const $ = (id) => document.getElementById(id);
+const api = window.biliAPI;
+
+// ---------------------------------------------------------------------------
+// 全局状态
+// ---------------------------------------------------------------------------
+let config = { sessdata: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto' };
+const state = {
+  queue: [],        // 播放队列：track 数组
+  index: -1,        // 当前播放索引
+  results: [],      // 当前搜索结果
+  view: 'search',
+  visualizer: null,
+  vizOn: false,
+  lyricsOn: true,
+  lyricEngine: null,
+  lyricTimer: null,
+  matchToken: 0,    // 匹配竞态控制：切歌后旧匹配结果作废
+};
+
+// ---------------------------------------------------------------------------
+// 通用 UI 工具
+// ---------------------------------------------------------------------------
+let toastTimer = null;
+function toast(msg, ms = 2600) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+}
+
+function fmtTime(sec) {
+  if (!isFinite(sec)) return '0:00';
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function coverUrl(track) {
+  // 封面双源：按配置选择；auto = 网络优先，加载失败回退 B 站（onerror 处理）
+  if (config.coverSource === 'bili') return normPic(track.coverBili);
+  if (config.coverSource === 'net') return track.coverNet ? track.coverNet : normPic(track.coverBili);
+  return track.coverNet ? track.coverNet : normPic(track.coverBili); // auto
+}
+function normPic(url) {
+  // B站 pic 可能缺协议前缀
+  if (!url) return '';
+  return url.startsWith('//') ? 'https:' + url : url;
+}
+function applyCoverImg(imgEl, track) {
+  const net = track.coverNet || '';
+  const bili = normPic(track.coverBili);
+  const primary = config.coverSource === 'bili' ? bili : (net || bili);
+  const fallback = config.coverSource === 'bili' ? net : (bili || net);
+  imgEl.src = primary || '';
+  imgEl.onerror = () => {
+    imgEl.onerror = null;
+    if (fallback && fallback !== primary) imgEl.src = fallback; // auto 回退另一源
+  };
+}
+
+function switchView(name) {
+  state.view = name;
+  document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+  $(`view-${name}`).classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+}
+
+// ---------------------------------------------------------------------------
+// 轨道模型：从搜索结果行 / 视频详情构造
+// ---------------------------------------------------------------------------
+function makeTrackFromSearch(r) {
+  // r: biliSearch 返回项 {bvid, title, up/pic/duration...}，按 api.js 实际字段
+  const parsed = parseTitle(r.title || '', r.up || r.author || '');
+  return {
+    bvid: r.bvid,
+    cid: r.cid || null,
+    rawTitle: r.title || '',
+    title: parsed.title,
+    artists: parsed.artists,
+    artistText: parsed.artists.join(', ') || (r.up || r.author || '未知UP主'),
+    confidence: parsed.confidence, // high | low | raw
+    coverBili: r.pic || r.cover || '',
+    coverNet: null,
+    duration: r.duration || 0,
+    audioUrl: r.audioUrl || null,
+    matched: false,
+  };
+}
+
+/** 立即播放 + 后台正规化匹配 */
+async function startTrack(track) {
+  state.matchToken++;
+  const token = state.matchToken;
+
+  // 1) 用解析结果立即可播（正规化匹配是异步的，不阻塞播放）
+  $('track-title').textContent = track.title;
+  $('track-artist').textContent = track.artistText;
+  applyCoverImg($('cover-thumb'), track);
+  markPlayingRow(track.bvid);
+
+  if (!state.queue.includes(track)) {
+    // 从搜索直接点播：插入到当前索引之后
+    state.queue.splice(state.index + 1, 0, track);
+    state.index++;
+  }
+  updatePlaylistView();
+
+  try {
+    await source.load(track);
+    await source.play();
+    setPlayBtn(true);
+  } catch (e) {
+    toast(e.message || '播放失败');
+    return;
+  }
+
+  setupLyrics(track); // 先清空歌词，匹配后再填充
+
+  // 2) 后台匹配正规化元数据（网络歌词 + 封面）
+  try {
+    const parsed = parseTitle(track.rawTitle, track.artistText);
+    // 双引擎 fetcher：网易云 + QQ（matcher 内部取最优）
+    const matched = await matchMusic(parsed, track.duration || 0, {
+      netSearch: (kw) => window.biliAPI.netSearch(kw).then(r => (r.ok ? r.data : [])),
+      qqSearch: (kw) => window.biliAPI.qqSearch(kw).then(r => (r.ok ? r.data : [])),
+    });
+    if (token !== state.matchToken) return; // 已切歌，丢弃
+
+    console.log('[app] match:', matched ? `${matched.confidence}/${matched.score} → ${matched.title} - ${matched.artist} (${matched.source})` : 'null', '| parsed:', parsed.title, '| dur:', track.duration);
+    if (matched && matched.confidence !== 'none') {
+      track.matched = true;
+      track.title = matched.title || track.title;
+      track.artistText = matched.artist || track.artistText;
+      if (matched.coverNet) track.coverNet = matched.coverNet;
+      track.confidence = matched.confidence;
+      // 记录匹配曲引用：网络歌词按来源取（netease id / qq songmid）
+      track.netSongId = matched.netSongId || null;
+      track.qqSongMid = matched.qqSongMid || null;
+      track.songSource = matched.songSource || null;
+      applyCoverImg($('cover-thumb'), track);
+      $('track-title').textContent = track.title;
+      $('track-artist').textContent = track.artistText;
+      toast(`已匹配：${track.title} - ${track.artistText}`);
+    }
+  } catch (e) {
+    console.warn('[app] 匹配失败:', e);
+  }
+
+  // 3) 歌词：匹配成功优先网络歌词，未匹配用 B 站 CC 字幕（唯一来源）
+  await loadLyricsFor(track, token);
+}
+
+/** 歌词加载优先级：auto=网络(netLyric)优先，失败用CC字幕；cc/net 按配置锁定 */
+async function loadLyricsFor(track, token) {
+  const src = config.lyricSource || 'auto';
+
+  const tryNet = async () => {
+    if (track.qqSongMid) {
+      const res = await api.qqLyric(track.qqSongMid);
+      if (res.ok && res.data && typeof res.data === 'string' && res.data.includes('[')) return res.data;
+    }
+    if (track.netSongId) {
+      const res = await api.netLyric(track.netSongId);
+      if (res.ok && res.data && typeof res.data === 'string' && res.data.includes('[')) return res.data;
+    }
+    return null;
+  };
+  const tryCC = async () => {
+    if (!track.cid) return null;
+    const res = await api.subtitle(track.bvid, track.cid);
+    if (res.ok && res.data && typeof res.data === 'string') return res.data;
+    return null;
+  };
+
+  let lrc = null;
+  if (src === 'net') lrc = await tryNet();
+  else if (src === 'cc') lrc = await tryCC();
+  else lrc = (await tryNet()) || (await tryCC()); // auto
+
+  if (token !== state.matchToken) return;
+  if (state.lyricEngine) state.lyricEngine.setLyrics(lrc || '');
+  if (!lrc) $('lyrics-current').textContent = '— 暂无歌词 —';
+}
+
+function setupLyrics() {
+  state.lyricEngine = new LyricsEngine('');
+  $('lyrics-current').textContent = '— 暂无歌词 —';
+  $('lyrics-next').textContent = '';
+  clearInterval(state.lyricTimer);
+  // 每 200ms 刷新当前行
+  state.lyricTimer = setInterval(() => {
+    if (!state.lyricEngine || !source.playing) return;
+    const t = source.currentTime;
+    const cur = state.lyricEngine.getDisplayLines(t);
+    if (cur) {
+      $('lyrics-current').textContent = cur.current || '';
+      $('lyrics-next').textContent = cur.next || '';
+    }
+  }, 200);
+}
+
+// ---------------------------------------------------------------------------
+// 播放控制
+// ---------------------------------------------------------------------------
+const audioEl = $('audio');
+const source = new BiliSource(audioEl);
+source.on('ended', () => nextTrack());
+source.on('decode-error', (e) => toast(e.message));
+source.on('error', (e) => toast(e.message));
+source.on('timeupdate', updateProgress);
+
+function updateProgress() {
+  const cur = source.currentTime, dur = source.duration;
+  $('time-cur').textContent = fmtTime(cur);
+  $('time-total').textContent = fmtTime(dur);
+  if (!seeking && dur) $('progress').value = Math.round((cur / dur) * 1000);
+}
+
+// 进度条拖动：拖动中暂停同步，松手 seek
+let seeking = false;
+$('progress').addEventListener('input', () => { seeking = true; });
+$('progress').addEventListener('change', () => {
+  const dur = source.duration;
+  if (dur) source.seek((Number($('progress').value) / 1000) * dur);
+  seeking = false;
+});
+
+function setPlayBtn(playing) { $('btn-play').textContent = playing ? '⏸' : '▶'; }
+
+$('btn-play').addEventListener('click', async () => {
+  if (!audioEl.src) { if (state.queue.length) playIndex(0); return; }
+  if (source.playing) { source.pause(); setPlayBtn(false); }
+  else { await source.play().catch(() => {}); setPlayBtn(true); }
+});
+
+$('btn-prev').addEventListener('click', () => {
+  if (state.index > 0) playIndex(state.index - 1);
+});
+$('btn-next').addEventListener('click', () => nextTrack());
+
+function nextTrack() {
+  if (state.index < state.queue.length - 1) playIndex(state.index + 1);
+  else { setPlayBtn(false); } // 队尾：停止
+}
+
+async function playIndex(i) {
+  const track = state.queue[i];
+  if (!track) return;
+  state.index = i;
+  await startTrack(track);
+}
+
+// ---------------------------------------------------------------------------
+// 搜索 + 结果渲染
+// ---------------------------------------------------------------------------
+async function doSearch() {
+  const kw = $('search-input').value.trim();
+  if (!kw) return;
+  switchView('search');
+  $('view-search').innerHTML = '<div class="empty-tip">搜索中…</div>';
+  const res = await api.search(kw);
+  if (!res.ok) {
+    $('view-search').innerHTML = `<div class="empty-tip">搜索失败：${res.error}</div>`;
+    return;
+  }
+  state.results = res.data || [];
+  renderSearchResults();
+}
+
+function badgeHtml(confidence) {
+  const map = { high: ['高置信', 'high'], low: ['低置信', 'low'], raw: ['未匹配', 'raw'] };
+  const [text, cls] = map[confidence] || map.raw;
+  return `<span class="badge ${cls}">${text}</span>`;
+}
+
+function renderSearchResults() {
+  const wrap = $('view-search');
+  wrap.innerHTML = '';
+  if (!state.results.length) {
+    wrap.innerHTML = '<div class="empty-tip">无结果</div>';
+    return;
+  }
+  state.results.forEach((r) => {
+    const track = makeTrackFromSearch(r);
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    row.dataset.bvid = track.bvid;
+    row.innerHTML = `
+      <img class="result-cover" alt="" />
+      <div><div class="result-title">${esc(track.title)}</div>
+        <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
+      <span class="result-dur">${fmtTime(track.duration)}</span>
+      ${badgeHtml(track.confidence)}
+      <button class="row-play" title="播放">▶</button>`;
+    applyCoverImg(row.querySelector('.result-cover'), track);
+    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
+    row.addEventListener('dblclick', () => startTrack(track));
+    wrap.appendChild(row);
+  });
+  markPlayingRow(state.queue[state.index]?.bvid);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function markPlayingRow(bvid) {
+  document.querySelectorAll('.result-row').forEach((r) =>
+    r.classList.toggle('playing', r.dataset.bvid === bvid));
+}
+
+// ---------------------------------------------------------------------------
+// 播放列表 / 收藏夹视图
+// ---------------------------------------------------------------------------
+function updatePlaylistView() {
+  const wrap = $('view-playlist');
+  wrap.innerHTML = `<h2>播放列表（${state.queue.length}）</h2>`;
+  if (!state.queue.length) {
+    wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">队列空空，去搜索或从B站浏览器「收听」吧</div>');
+    return;
+  }
+  state.queue.forEach((t, i) => {
+    const row = document.createElement('div');
+    row.className = 'result-row' + (i === state.index ? ' playing' : '');
+    row.innerHTML = `
+      <img class="result-cover" alt="" />
+      <div><div class="result-title">${esc(t.title)}</div>
+        <div class="result-up">${esc(t.artistText)}</div></div>
+      <span class="result-dur">${fmtTime(t.duration)}</span>
+      ${badgeHtml(t.confidence)}
+      <button class="row-play" title="播放">▶</button>`;
+    applyCoverImg(row.querySelector('.result-cover'), t);
+    row.querySelector('.row-play').addEventListener('click', () => playIndex(i));
+    wrap.appendChild(row);
+  });
+}
+
+async function loadFavs() {
+  const wrap = $('view-favs');
+  wrap.innerHTML = '<div class="empty-tip">加载收藏夹…</div>';
+  const res = await api.favs();
+  if (!res.ok) {
+    wrap.innerHTML = `<div class="empty-tip">加载失败：${esc(res.error || '')}<br/>需要 SESSDATA（设置页录入）</div>`;
+    return;
+  }
+  wrap.innerHTML = `<h2>收藏夹</h2>`;
+  (res.data || []).forEach((r) => {
+    const track = makeTrackFromSearch(r);
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    row.innerHTML = `
+      <img class="result-cover" alt="" />
+      <div><div class="result-title">${esc(track.title)}</div>
+        <div class="result-up">${esc(track.artistText)}</div></div>
+      <span class="result-dur">${fmtTime(track.duration)}</span>
+      ${badgeHtml(track.confidence)}
+      <button class="row-play" title="播放">▶</button>`;
+    applyCoverImg(row.querySelector('.result-cover'), track);
+    row.querySelector('.row-play').addEventListener('click', () => startTrack(track));
+    row.addEventListener('dblclick', () => startTrack(track));
+    wrap.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 可视化：bili-source Analyser 包装成 audioEngine 兼容对象
+// ---------------------------------------------------------------------------
+function toggleVisualizer() {
+  state.vizOn = !state.vizOn;
+  $('viz-area').classList.toggle('expanded', state.vizOn);
+  if (state.vizOn) {
+    if (!state.visualizer) {
+      // Visualizer 期望 audioEngine.getFrequencyData()；用 analyser 包装
+      const analyser = source.getAnalyser();
+      const buf = new Uint8Array(analyser.frequencyBinCount);
+      const engineLike = {
+        getFrequencyData() {
+          analyser.getByteFrequencyData(buf);
+          return buf;
+        },
+      };
+      state.visualizer = new Visualizer($('viz-canvas'), engineLike, { mode: 'local' });
+    }
+    if (source.playing) state.visualizer.start();
+  } else if (state.visualizer) {
+    state.visualizer.stop();
+  }
+}
+$('btn-viz').addEventListener('click', toggleVisualizer);
+// 播放/暂停联动可视化启停
+source.on('play', () => state.vizOn && state.visualizer && state.visualizer.start());
+source.on('pause', () => state.vizOn && state.visualizer && state.visualizer.stop());
+
+// ---------------------------------------------------------------------------
+// 迷你浏览器联动：收到 bvid → 取详情 → 入队播放
+// ---------------------------------------------------------------------------
+api.onListenCurrent(async (bvid) => {
+  toast('已从B站浏览器收听：' + bvid);
+  const res = await api.view(bvid);
+  if (!res.ok) { toast('获取视频信息失败：' + (res.error || '')); return; }
+  const v = res.data;
+  const page = (v.pages && v.pages[0]) || { cid: v.cid, duration: v.duration };
+  const track = makeTrackFromSearch({
+    bvid,
+    title: v.title,
+    up: v.up || v.owner?.name,
+    pic: v.pic || v.cover,
+    duration: page.duration,
+    cid: page.cid,
+  });
+  // 已在队列则直接跳播，否则入队
+  const existing = state.queue.findIndex((t) => t.bvid === bvid);
+  if (existing >= 0) playIndex(existing);
+  else {
+    state.queue.push(track);
+    playIndex(state.queue.length - 1);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 设置视图
+// ---------------------------------------------------------------------------
+function fillSettings() {
+  $('cfg-sessdata').value = config.sessdata || '';
+  $('cfg-cover').value = config.coverSource || 'auto';
+  $('cfg-quality').value = config.audioQuality || 'max';
+  $('cfg-lyric').value = config.lyricSource || 'auto';
+}
+$('cfg-save').addEventListener('click', async () => {
+  config = await api.setConfig({
+    sessdata: $('cfg-sessdata').value.trim(),
+    coverSource: $('cfg-cover').value,
+    audioQuality: $('cfg-quality').value,
+    lyricSource: $('cfg-lyric').value,
+  });
+  toast('设置已保存');
+});
+
+// ---------------------------------------------------------------------------
+// 事件绑定与初始化
+// ---------------------------------------------------------------------------
+document.querySelectorAll('.nav-btn').forEach((b) =>
+  b.addEventListener('click', () => {
+    switchView(b.dataset.view);
+    if (b.dataset.view === 'favs') loadFavs();
+    if (b.dataset.view === 'playlist') updatePlaylistView();
+  }));
+$('search-btn').addEventListener('click', doSearch);
+$('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+$('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
+
+(async function init() {
+  config = await api.getConfig();
+  fillSettings();
+  switchView('search');
+  $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
+})();

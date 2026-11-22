@@ -1,0 +1,274 @@
+/**
+ * visualizer.js
+ * Canvas 频谱可视化模块 — 插件宿主
+ *
+ * 职责：
+ * - 管理 Canvas、DPR、requestAnimationFrame 动画循环
+ * - 数据采集：local 模式从 AudioEngine.getFrequencyData()，external 模式从 feedSpectrum()
+ * - 帧间平滑状态（smoothValues）维护，供插件使用
+ * - 断流看门狗（external 模式 3 秒无数据 → onStale 回调）
+ * - 渲染委托给当前激活的插件（js/viz-plugins/*.js）
+ *
+ * 插件接口：
+ *   { name, description, render(ctx, w, h, data, opts) }
+ *   data = { bars: number[0..1]×N, rms: 0..1, mode: 'local'|'external' }
+ *   opts = { smoothValues, lerp, extSmoothRms }
+ *
+ * 热重载：
+ *   setPlugin(name) 可运行时切换插件。
+ *   主进程监听 viz-plugins/ 目录变更，发 IPC viz-plugin-changed，
+ *   渲染进程调 reloadPlugin() 重新 dynamic import（blob URL 绕过缓存）。
+ */
+
+import barsPlugin from './viz-plugins/bars.js';
+import wavePlugin from './viz-plugins/wave.js';
+import circularPlugin from './viz-plugins/circular.js';
+import mirrorPlugin from './viz-plugins/mirror.js';
+
+// 内置插件注册表（热重载时动态 import 覆盖）
+const BUILTIN_PLUGINS = {
+  bars: barsPlugin,
+  wave: wavePlugin,
+  circular: circularPlugin,
+  mirror: mirrorPlugin,
+};
+
+export class Visualizer {
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {object} audioEngine AudioEngine 实例（external 模式可传 null）
+   * @param {object} [options]
+   * @param {'local'|'external'} [options.mode='local']
+   * @param {number}   [options.barCount=32]
+   * @param {Function} [options.onStale]
+   * @param {string}   [options.pluginName='bars'] 初始插件名
+   */
+  constructor(canvas, audioEngine, options = {}) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.audioEngine = audioEngine;
+
+    this.mode = options.mode || 'local';
+    this.onStale = options.onStale || null;
+    this.staleMs = options.staleMs || 3000;
+
+    this.barCount = options.barCount || 32;
+    this.barGap = 2;
+    this.rafId = null;
+    this.running = false;
+
+    // 帧间平滑
+    this.smoothValues = new Array(this.barCount).fill(0);
+
+    // 外部源状态
+    this.extBars = new Array(this.barCount).fill(0);
+    this.extRms = 0;
+    this.extSmoothRms = 0;
+    this.lastFeedTs = 0;
+    this._staleReported = false;
+
+    // rms 平滑值包装对象（插件通过 .value 读写，跨帧保持）
+    this._extSmoothRmsRef = { value: 0 };
+
+    // 插件
+    this.pluginName = options.pluginName || 'bars';
+    this.plugin = BUILTIN_PLUGINS[this.pluginName] || barsPlugin;
+
+    this._setupCanvas();
+  }
+
+  /**
+   * 运行时切换插件。
+   * @param {string} name 插件名（bars / wave / circular / mirror）
+   */
+  setPlugin(name) {
+    if (BUILTIN_PLUGINS[name]) {
+      this.pluginName = name;
+      this.plugin = BUILTIN_PLUGINS[name];
+      console.log(`[visualizer] 插件切换 → ${name}`);
+    } else {
+      console.warn(`[visualizer] 未知插件: ${name}，保持 ${this.pluginName}`);
+    }
+  }
+
+  /**
+   * 热重载插件：从文件重新加载（绕过 ES module 缓存）。
+   * 由主进程 IPC viz-plugin-changed 触发。
+   * @param {string} name 插件名
+   * @param {string} [fileContent] 插件文件内容（由主进程读取）；不传则只切内置
+   */
+  async reloadPlugin(name, fileContent) {
+    if (fileContent) {
+      try {
+        // blob URL 没有文件基准路径，插件里的相对 import（如 './theme.js'）
+        // 无法解析 → 会把它们改写成基于本模块位置解析出的绝对 URL。
+        // （v1.3.6 引入 viz-plugins/theme.js 后必需；否则热重载静默回退到旧代码）
+        const baseUrl = new URL('./viz-plugins/', import.meta.url).href;
+        const source = fileContent.replace(
+          /(\bfrom\s*['"])(\.\/[^'"]+)(['"])/g,
+          (m, p1, rel, p3) => p1 + new URL(rel, baseUrl).href + p3
+        );
+        const blob = new Blob([source], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        const mod = await import(url);
+        if (mod.default && mod.default.render) {
+          this.pluginName = name;
+          this.plugin = mod.default;
+          URL.revokeObjectURL(url);
+          console.log(`[visualizer] 插件热重载 → ${name}`);
+          return;
+        }
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        console.error(`[visualizer] 插件热重载失败 (${name}):`, e);
+      }
+    }
+    // fallback：切内置
+    this.setPlugin(name);
+  }
+
+  /**
+   * 获取所有可用插件名列表。
+   * @returns {Array<{name, description}>}
+   */
+  static listPlugins() {
+    return Object.values(BUILTIN_PLUGINS).map(p => ({
+      name: p.name,
+      description: p.description,
+    }));
+  }
+
+  /**
+   * 外部模式：喂入一帧频谱（来自 electronAPI.smtc.onSpectrum）。
+   */
+  feedSpectrum(bars, rms) {
+    if (this.mode !== 'external') return;
+    for (let i = 0; i < this.barCount; i++) {
+      const idx = Math.min(bars.length - 1, Math.floor(i * bars.length / this.barCount));
+      this.extBars[i] = bars[idx] || 0;
+    }
+    this.extRms = rms || 0;
+    this.lastFeedTs = performance.now();
+    this._staleReported = false;
+  }
+
+  /**
+   * 画布尺寸适配。
+   *
+   * 关键坑（v1.3.6 修复）：原来只在构造时量一次 getBoundingClientRect。
+   * 但 Visualizer 是在进入可视化界面时懒创建的，那一刻容器还没展开到位
+   * （实测 device 441×67，而展开后 CSS 是 441×236）—— 之后画布再没适配，
+   * 整个图形被垂直拉伸 3.5 倍：圆形变竖长条、柱状图和波形全部变形。
+   *
+   * 现在：每次渲染前比对 client 尺寸，变化就重建缓冲；并重设 transform
+   * （设置 canvas.width 会重置变换矩阵，直接 scale 会多次叠加）。
+   */
+  _setupCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const cssW = this.canvas.clientWidth || this.canvas.getBoundingClientRect().width;
+    const cssH = this.canvas.clientHeight || this.canvas.getBoundingClientRect().height;
+    if (!cssW || !cssH) return;   // 还没布局，下一帧再试
+
+    const devW = Math.round(cssW * dpr);
+    const devH = Math.round(cssH * dpr);
+    if (this.canvas.width !== devW || this.canvas.height !== devH) {
+      this.canvas.width = devW;
+      this.canvas.height = devH;
+      // canvas.width 赋值会重置变换；用 setTransform 而不是 scale，避免重复叠加
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    this.width = cssW;
+    this.height = cssH;
+  }
+
+  _lerp(a, b, t) {
+    return a + (b - a) * t;
+  }
+
+  _render() {
+    if (!this.running) return;
+
+    // 每帧检查画布尺寸：容器在状态切换动画中会持续变化
+    // （展开可视化界面时高度 67px → 236px），不重新适配就会被拉伸变形。
+    this._setupCanvas();
+
+    // ─── 取频谱数据 ───
+    let normalizedBars;
+    let rms = 0;
+
+    if (this.mode === 'external') {
+      const now = performance.now();
+      if (this.lastFeedTs > 0 && now - this.lastFeedTs > this.staleMs && !this._staleReported) {
+        this._staleReported = true;
+        console.warn('[visualizer] 外部频谱断流 >3s，请求降级');
+        if (this.onStale) {
+          try { this.onStale(); } catch (e) { console.error('[visualizer] onStale 回调异常:', e); }
+        }
+      }
+      normalizedBars = this.extBars.slice();
+      rms = this.extRms;
+    } else {
+      const freqData = this.audioEngine.getFrequencyData();
+      const sampleStep = Math.max(1, Math.floor(freqData.length / this.barCount));
+      normalizedBars = new Array(this.barCount).fill(0);
+      for (let i = 0; i < this.barCount; i++) {
+        let sum = 0, count = 0;
+        for (let j = 0; j < sampleStep; j++) {
+          const idx = i * sampleStep + j;
+          if (idx < freqData.length) { sum += freqData[idx]; count++; }
+        }
+        normalizedBars[i] = count > 0 ? sum / count / 255 : 0;
+      }
+    }
+
+    // 清空画布
+    this.ctx.clearRect(0, 0, this.width, this.height);
+
+    // 委托给插件渲染
+    this.plugin.render(this.ctx, this.width, this.height, {
+      bars: normalizedBars,
+      rms,
+      mode: this.mode,
+    }, {
+      smoothValues: this.smoothValues,
+      lerp: (a, b, t) => this._lerp(a, b, t),
+      extSmoothRms: this._extSmoothRmsRef,
+    });
+
+    // 静默降帧（v1.3.9）：暂停/无信号时频谱是平的，仍以 10fps 渲染
+    // （保留衰减尾音），恢复信号即自动回到 60fps。
+    const active = rms > 0.01 || normalizedBars.some(v => v > 0.01);
+    if (!active) {
+      const now = performance.now();
+      if (this._lastRenderTs && now - this._lastRenderTs < 100) {
+        this.rafId = requestAnimationFrame(() => this._render());
+        return;
+      }
+      this._lastRenderTs = now;
+    } else {
+      this._lastRenderTs = 0;
+    }
+
+    this.rafId = requestAnimationFrame(() => this._render());
+  }
+
+  start() {
+    if (this.running) return;
+    this.running = true;
+    this._setupCanvas();
+    this._render();
+  }
+
+  stop() {
+    this.running = false;
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
+    this.ctx.clearRect(0, 0, this.width, this.height);
+  }
+
+  resize() {
+    this._setupCanvas();
+  }
+}

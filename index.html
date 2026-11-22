@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
+  <title>浮音 BiliMusic</title>
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <!-- 左侧窄边栏 -->
+  <nav id="sidebar">
+    <button class="nav-btn active" data-view="search" title="搜索">🔍</button>
+    <button class="nav-btn" data-view="playlist" title="播放列表">🎵</button>
+    <button class="nav-btn" data-view="favs" title="收藏夹">⭐</button>
+    <button class="nav-btn" data-view="settings" title="设置">⚙️</button>
+  </nav>
+
+  <div id="main-col">
+    <!-- 顶栏 -->
+    <header id="topbar">
+      <input id="search-input" type="text" placeholder="搜索 B 站音乐视频…" />
+      <button id="search-btn" title="搜索">搜索</button>
+      <button id="mini-browser-btn" title="打开B站浏览器">🌐 B站浏览器</button>
+    </header>
+
+    <!-- 可视化区（可展开） -->
+    <div id="viz-area" class="collapsed">
+      <canvas id="viz-canvas"></canvas>
+    </div>
+
+    <!-- 主区域：内容视图 + 歌词面板 -->
+    <div id="content-row">
+      <main id="content">
+        <!-- 搜索结果 -->
+        <section id="view-search" class="view active"></section>
+        <!-- 播放列表 -->
+        <section id="view-playlist" class="view"></section>
+        <!-- 收藏夹 -->
+        <section id="view-favs" class="view"></section>
+        <!-- 设置 -->
+        <section id="view-settings" class="view">
+          <h2>设置</h2>
+          <label>SESSDATA（B站 Cookie，用于高音质/字幕/收藏夹）
+            <input id="cfg-sessdata" type="password" placeholder="粘贴 SESSDATA" />
+          </label>
+          <label>封面源
+            <select id="cfg-cover">
+              <option value="auto">自动（网络优先，失败用B站）</option>
+              <option value="bili">B站封面</option>
+              <option value="net">网络音乐平台封面</option>
+            </select>
+          </label>
+          <label>音质
+            <select id="cfg-quality">
+              <option value="max">最高（需登录）</option>
+              <option value="high">高</option>
+              <option value="low">低（省流量）</option>
+            </select>
+          </label>
+          <label>歌词源
+            <select id="cfg-lyric">
+              <option value="auto">自动（网络优先，未匹配用CC字幕）</option>
+              <option value="cc">仅CC字幕</option>
+              <option value="net">仅网络歌词</option>
+            </select>
+          </label>
+          <button id="cfg-save">保存设置</button>
+          <p class="hint">SESSDATA 可在浏览器登录 B 站后从 Cookie 中复制；设置后可解锁更高音质、CC 字幕与收藏夹导入。</p>
+        </section>
+      </main>
+
+      <!-- 歌词面板（可收起） -->
+      <aside id="lyrics-panel">
+        <div id="lyrics-current">— 暂无歌词 —</div>
+        <div id="lyrics-next"></div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 底部播放条 -->
+  <footer id="player-bar">
+    <img id="cover-thumb" src="" alt="" />
+    <div id="track-info">
+      <div id="track-title">未播放</div>
+      <div id="track-artist"></div>
+    </div>
+    <div id="progress-zone">
+      <span id="time-cur">0:00</span>
+      <input id="progress" type="range" min="0" max="1000" value="0" step="1" />
+      <span id="time-total">0:00</span>
+    </div>
+    <div id="controls">
+      <button id="btn-prev" title="上一首">⏮</button>
+      <button id="btn-play" title="播放/暂停">▶</button>
+      <button id="btn-next" title="下一首">⏭</button>
+    </div>
+    <button id="btn-viz" title="可视化">📈</button>
+  </footer>
+
+  <!-- toast 提示 -->
+  <div id="toast" class="hidden"></div>
+
+  <audio id="audio"></audio>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,364 @@
+/**
+ * bilibili/api.js — B 站非官方 API 层（主进程专用，CommonJS）
+ *
+ * 职责：
+ * - WBI 签名（nav 取 key → mixinKey → 参数签名，缓存 12h）
+ * - 统一请求通道：electron net.fetch + Cookie（SESSDATA）+ Referer/UA
+ * - 搜索 / 视频详情 / DASH 音频地址 / CC 字幕 → LRC / 收藏夹
+ * - 音乐平台搜索（网易云公开实例，供标题正规化匹配）
+ *
+ * 被电子主进程 IPC 调用（见 electron-main.js 的 bili-request 分发）。
+ * 设计约束：零第三方依赖（签名用 node:crypto）。
+ */
+
+'use strict';
+
+// 用 Node 原生 fetch（Electron 33 主进程 = Node 20）：
+// electron net.fetch 会剥离自定义 UA/Cookie 头，B 站对非浏览器 UA 直接 -101 要登录
+const crypto = require('crypto');
+
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+const REFERER = 'https://www.bilibili.com/';
+const NETEASE_BASE = 'https://msapi.awup.cn';   // 公开 NeteaseCloudMusicApi 实例（浮岛音乐同款）
+
+// ── 配置（Cookie）───────────────────────────────────────────────
+let _config = { sessdata: '' };
+
+/** 由 electron-main 注入并加载/保存配置（持久化文件由 electron-main 写） */
+function initConfig(cfg) {
+  if (cfg) _config = { ..._config, ...cfg };
+}
+function getConfig() { return _config; }
+function setConfig(patch) { _config = { ..._config, ...patch }; return _config; }
+
+// ── Cookie 构造 ─────────────────────────────────────────────
+// buvid3 是设备标识，搜索接口没有它容易被风控；生成一个稳定的随机 UUID 即可
+function _makeBuvid3() {
+  const hex = () => crypto.randomBytes(8).toString('hex');
+  return hex() + '-' + hex().slice(0, 8) + '-bilibili';
+}
+let _buvid3 = _makeBuvid3();
+
+function _cookieHeader() {
+  const parts = [`buvid3=${_buvid3}`];
+  if (_config.sessdata) parts.push(`SESSDATA=${_config.sessdata}`);
+  return parts.join('; ');
+}
+
+function isLoggedIn() { return !!_config.sessdata; }
+
+// ── 基础请求 ────────────────────────────────────────────────
+async function _get(url, { params, ignoreCode = false } = {}) {
+  let target = url;
+  if (params) {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) qs.set(k, String(v));
+    target = url + '?' + qs.toString();
+  }
+  const res = await fetch(target, {
+    headers: {
+      'User-Agent': UA,
+      'Referer': REFERER,
+      'Cookie': _cookieHeader(),
+      'Accept': 'application/json, text/plain, */*',
+    },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} ${target}`);
+  const json = await res.json();
+  // B 站风控码：-412 请求被拦截；-352 风控验证；-101 账号未登录
+  if (!ignoreCode && json.code !== undefined && json.code !== 0) {
+    if (process.env.BILI_DEBUG) console.error('[bili-debug]', json.code, target);
+    const err = new Error(`bili api code=${json.code} msg=${json.message || ''}`);
+    err.code = json.code;
+    throw err;
+  }
+  return json;
+}
+
+// ── WBI 签名 ────────────────────────────────────────────────
+// 详见 bilibili-API-collect/docs/misc/sign/wbi.md
+const MIXIN_TAB = [
+  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
+  33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40,
+  61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11,
+  36, 20, 34, 44, 52,
+];
+
+let _mixinKey = null;
+let _mixinKeyTs = 0;
+
+async function _getMixinKey() {
+  const now = Date.now();
+  if (_mixinKey && now - _mixinKeyTs < 12 * 3600 * 1000) return _mixinKey;
+  // 游客态 nav 返回 code=-101 但 data.wbi_img 照常下发，忽略 code
+  const j = await _get('https://api.bilibili.com/x/web-interface/nav', { ignoreCode: true });
+  const img = j.data?.wbi_img || {};
+  const imgKey = (img.img_url || '').split('/').pop()?.split('.')[0] || '';
+  const subKey = (img.sub_url || '').split('/').pop()?.split('.')[0] || '';
+  if (!imgKey || !subKey) throw new Error('wbi key 获取失败');
+  const raw = imgKey + subKey;
+  _mixinKey = MIXIN_TAB.map(i => raw[i]).join('').slice(0, 32);
+  _mixinKeyTs = now;
+  return _mixinKey;
+}
+
+/** 对参数做 WBI 签名，返回带 w_rid/wts 的最终 query 对象 */
+async function _wbiSign(params) {
+  const mixinKey = await _getMixinKey();
+  const all = { ...params, wts: Math.floor(Date.now() / 1000) };
+  // 1. 按 key 排序 2. 过滤 !'()* 字符 3. 拼接后 md5
+  const query = Object.keys(all)
+    .sort()
+    .map(k => {
+      const v = String(all[k]).replace(/[!'()*]/g, '');
+      return `${encodeURIComponent(k)}=${encodeURIComponent(v)}`;
+    })
+    .join('&');
+  const wRid = crypto.createHash('md5').update(query + mixinKey).digest('hex');
+  return { ...all, w_rid: wRid };
+}
+
+// ── 限速（搜索接口有滑动验证码风控，保持 ~1qps + 抖动）──────────
+let _lastSearchTs = 0;
+async function _throttle() {
+  const wait = 900 + Math.random() * 600 - (Date.now() - _lastSearchTs);
+  if (wait > 0) await new Promise(r => setTimeout(r, wait));
+  _lastSearchTs = Date.now();
+}
+
+// ── 业务接口 ────────────────────────────────────────────────
+
+/** 搜索视频。返回规整后的列表 */
+async function search(keyword, page = 1) {
+  await _throttle();
+  const params = await _wbiSign({ search_type: 'video', keyword, page, page_size: 20 });
+  const j = await _get('https://api.bilibili.com/x/web-interface/wbi/search/type', { params });
+  const items = (j.data?.result || []).filter(r => r.bvid);
+  return items.map(r => ({
+    bvid: r.bvid,
+    cid: r.cid || null,
+    title: String(r.title || '').replace(/<[^>]+>/g, ''),   // 搜索结果带 <em class=keyword> 高亮
+    upName: r.author || '',
+    durationSec: _parseDur(r.duration),                      // 搜索接口返回 "4:59" 字符串
+    pic: _fixPic(r.pic),
+    tid: r.tid || 0,
+    play: r.play || 0,
+  }));
+}
+
+/** 视频详情（含分 P） */
+async function view(bvid) {
+  const params = await _wbiSign({ bvid });
+  const j = await _get('https://api.bilibili.com/x/web-interface/wbi/view', { params });
+  const d = j.data || {};
+  return {
+    bvid: d.bvid,
+    title: d.title,
+    upName: d.owner?.name || '',
+    pic: _fixPic(d.pic),
+    durationSec: d.duration || 0,
+    cid: d.cid || d.pages?.[0]?.cid,
+    pages: (d.pages || []).map(p => ({ cid: p.cid, part: p.part, durationSec: p.duration || 0 })),
+    tid: d.tid || 0,
+  };
+}
+
+/**
+ * 取纯音频播放地址（DASH）。
+ * 音质 id：30251/30250 杜比 > 30280 FLAC > 30232 192k > 30216 64k
+ * 未登录只能拿到 64/128k。返回 { audioUrl, qualityId, size }
+ */
+async function playurl(bvid, cid) {
+  const params = await _wbiSign({ bvid, cid, fnval: 16, qn: 0, fourk: 1 });
+  const j = await _get('https://api.bilibili.com/x/player/wbi/playurl', { params });
+  const dash = j.data?.dash;
+  if (!dash || !Array.isArray(dash.audio) || !dash.audio.length) {
+    throw new Error('无 DASH 音频流（可能需要登录或视频格式不支持）');
+  }
+  // 播放兼容性优先 AAC（fMP4 AAC Chromium 原生解码最稳）；
+  // FLAC/杜比留待设置里显式开启 hi-res 时再优先（Phase 3）
+  const PREF = [30232, 30280, 30250, 30251, 30216];
+  const byId = new Map(dash.audio.map(a => [a.id, a]));
+  let best = null;
+  for (const id of PREF) {
+    if (byId.has(id)) { best = byId.get(id); break; }
+  }
+  if (!best) best = [...dash.audio].sort((a, b) => (b.id || 0) - (a.id || 0))[0];
+  // CDN 主机选择：mcdn（P2P 边缘，端口怪异）浏览器直连经常失败，
+  // 优先 upos-* 正规 CDN；baseUrl 不行试 backup_url 列表
+  const candidates = [best.baseUrl || best.base_url, ...(best.backupUrl || best.backup_url || [])].filter(Boolean);
+  const pick = candidates.find(u => /upos/.test(new URL(u).hostname))
+    || candidates.find(u => !/mcdn/.test(new URL(u).hostname))
+    || candidates[0];
+  return { audioUrl: pick, qualityId: best.id, codecs: best.codecs || '', size: best.size || 0 };
+}
+
+/**
+ * 取 CC 字幕并转 LRC。多语言时优先中文（ai-zh > zh* > 第一个）。
+ * 无字幕 / 无 Cookie（字幕接口必须登录）返回 null（静默降级）。
+ */
+async function subtitle(bvid, cid) {
+  try {
+    const params = await _wbiSign({ bvid, cid });
+    const j = await _get('https://api.bilibili.com/x/player/wbi/v2', { params });
+    const subs = j.data?.subtitle?.subtitles || [];
+    if (!subs.length) return null;
+    const pick =
+      subs.find(s => /ai-zh/i.test(s.lan || '')) ||
+      subs.find(s => /^zh/i.test(s.lan || '')) ||
+      subs[0];
+    let url = pick.subtitle_url || '';
+    if (!url) return null;
+    if (url.startsWith('//')) url = 'https:' + url;
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: REFERER } });
+    const json = await res.json();
+    const body = json.body || [];
+    if (!body.length) return null;
+    return body
+      .map(b => `[${_lrcTime(b.from)}]${String(b.content || '').trim()}`)
+      .join('\n');
+  } catch (e) {
+    return null;   // 字幕不是关键路径
+  }
+}
+
+/** 收藏夹。metaId 不传 → 返回收藏夹列表；传 → 返回收藏内容 */
+async function favList(metaId, page = 1) {
+  if (!isLoggedIn()) throw new Error('需要 SESSDATA（设置里填写）');
+  if (!metaId) {
+    const j = await _get('https://api.bilibili.com/x/v3/fav/folder/created/list-all', {
+      params: { up_mid: await _selfMid() },
+    });
+    return (j.data?.list || []).map(f => ({ id: f.id, title: f.title, count: f.media_count }));
+  }
+  const j = await _get('https://api.bilibili.com/x/v3/fav/resource/list', {
+    params: { media_id: metaId, pn: page, ps: 20, keyword: '', order: 'mtime', type: 0, tid: 0, platform: 'web' },
+  });
+  return (j.data?.medias || [])
+    .filter(m => m.bvid)
+    .map(m => ({
+      bvid: m.bvid,
+      title: m.title,
+      upName: m.upper?.name || '',
+      durationSec: m.duration || 0,
+      pic: _fixPic(m.cover),
+      cid: null,   // 播放时再取 view
+    }));
+}
+
+async function _selfMid() {
+  if (_selfMid.v) return _selfMid.v;
+  const j = await _get('https://api.bilibili.com/x/web-interface/nav');
+  _selfMid.v = j.data?.mid;
+  return _selfMid.v;
+}
+
+// ── 音乐平台搜索（正规化匹配用）─────────────────────────────
+/** 网易云搜索（公开实例）。失败返回 []（matcher 对空结果降级） */
+async function netSearch(keyword) {
+  try {
+    const res = await fetch(`${NETEASE_BASE}/search?keywords=${encodeURIComponent(keyword)}&type=1`, {
+      headers: { 'User-Agent': UA },
+    });
+    if (!res.ok) return [];
+    const j = await res.json();
+    const songs = j?.result?.songs || [];
+    return songs.map(s => ({
+      id: s.id,
+      name: s.name || '',
+      artist: (s.artists || []).map(a => a.name).join('/'),
+      durationSec: Math.round((s.duration || 0) / 1000),
+      cover: s.album?.picUrl || '',
+      album: s.album?.name || '',
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
+/** 网易云歌词（匹配成功后按 songId 取 LRC）。失败返回 null */
+async function netLyric(id) {
+  try {
+    const res = await fetch(`${NETEASE_BASE}/lyric?id=${id}`, { headers: { 'User-Agent': UA } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j?.lrc?.lyric || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ── QQ 音乐（第二数据源：网易云版权缺口大，如整个周杰伦曲库）──
+/**
+ * QQ 音乐搜索。返回 [{ id(songmid), name, artist, durationSec, cover, source:'qq' }]
+ * 端点与 Referer 要点沿用浮岛音乐 qq-source.js 的实测结论。
+ */
+async function qqSearch(keyword) {
+  try {
+    const url = `https://c.y.qq.com/soso/fcgi-bin/client_search_cp?w=${encodeURIComponent(keyword)}&format=json&p=1&n=8`;
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://y.qq.com' } });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const songs = data?.data?.song?.list || [];
+    return songs.map(s => ({
+      id: s.songmid,
+      name: s.songname || '',
+      artist: (s.singer || []).map(x => x.name).join('/'),
+      durationSec: s.interval || 0,
+      cover: s.albummid ? `https://y.gtimg.cn/music/photo_new/T002R500x500M000${s.albummid}.jpg` : '',
+      album: s.albumname || '',
+      source: 'qq',
+    }));
+  } catch (e) {
+    return [];
+  }
+}
+
+/** QQ 音乐歌词（nobase64=1 直接返回明文 LRC）。失败返回 null */
+async function qqLyric(songmid) {
+  try {
+    const url = 'https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg'
+      + `?songmid=${encodeURIComponent(songmid)}&format=json&nobase64=1&g_tk=5381`;
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Referer: 'https://y.qq.com' } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    return j?.lyric || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// ── 工具 ────────────────────────────────────────────────────
+function _parseDur(v) {
+  if (typeof v === 'number') return v;
+  if (typeof v !== 'string') return 0;
+  const parts = v.split(':').map(n => parseInt(n, 10) || 0);
+  return parts.reduce((acc, n) => acc * 60 + n, 0);
+}
+
+function _fixPic(u) {
+  if (!u) return '';
+  return u.startsWith('//') ? 'https:' + u : u;
+}
+
+function _lrcTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${String(m).padStart(2, '0')}:${s.toFixed(2).padStart(5, '0')}`;
+}
+
+// ── IPC 分发表（electron-main 按 name 调用）──────────────────
+const handlers = {
+  biliSearch: ({ keyword, page }) => search(keyword, page),
+  biliView: ({ bvid }) => view(bvid),
+  biliPlayurl: ({ bvid, cid }) => playurl(bvid, cid),
+  biliSubtitle: ({ bvid, cid }) => subtitle(bvid, cid),
+  biliFavList: ({ metaId, page }) => favList(metaId, page),
+  biliStatus: () => ({ loggedIn: isLoggedIn() }),
+  netSearch: ({ keyword }) => netSearch(keyword),
+  netLyric: ({ id }) => netLyric(id),
+  qqSearch: ({ keyword }) => qqSearch(keyword),
+  qqLyric: ({ songmid }) => qqLyric(songmid),
+};
+
+module.exports = { initConfig, getConfig, setConfig, handlers, isLoggedIn };
