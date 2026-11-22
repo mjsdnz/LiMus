@@ -1,5 +1,5 @@
 /**
- * 浮音 BiliMusic — preload
+ * LiMus — preload
  * contextBridge 暴露 biliAPI（渲染层唯一通道）；同一文件也作为迷你浏览器的 guest preload，
  * 额外暴露 biliGuest.pick(bvid) 供注入按钮回传。
  */

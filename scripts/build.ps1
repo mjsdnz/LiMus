@@ -1,4 +1,4 @@
-# 浮音 BiliMusic 构建脚本
+# LiMus 构建脚本
 # 绕坑清单（沿用浮岛音乐 build.ps1 的实测结论）：
 #   1. 华为云镜像（国内网络必需）
 #   2. 缓存目录重定向（系统 AppData 对 app-builder.exe 拒绝写入）
@@ -60,7 +60,7 @@ try {
 } finally { Pop-Location }
 
 # --- 产物校验 ---
-$msi = Join-Path $repo "dist\BiliMusic-$ver.msi"
+$msi = Join-Path $repo "dist\LiMus-$ver.msi"
 if (-not (Test-Path $msi)) {
   # electron-builder 的 MSI 文件名可能带空格/版本格式不同，宽松查找
   $msi = Get-ChildItem (Join-Path $repo 'dist') -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName

@@ -1,5 +1,5 @@
 /**
- * 浮音 BiliMusic — Electron 主进程
+ * LiMus — Electron 主进程
  * 职责：窗口、配置持久化、B站 API 代理（渲染层禁止直连 bilibili，绕 CORS）、迷你浏览器。
  */
 const { app, BrowserWindow, ipcMain, session } = require('electron');
@@ -46,7 +46,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1060,
     height: 700,
-    title: '浮音 BiliMusic',
+    title: 'LiMus',
     backgroundColor: '#0d0d10',
     webPreferences: {
       preload: path.join(__dirname, 'electron-preload.js'),
@@ -162,7 +162,7 @@ ipcMain.handle('open-mini-browser', () => {
   miniBrowserWin = new BrowserWindow({
     width: 900,
     height: 640,
-    title: 'B站浏览器 — 浮音',
+    title: 'B站浏览器 — LiMus',
     webPreferences: {
       preload: MINI_PRELOAD,
       contextIsolation: true,

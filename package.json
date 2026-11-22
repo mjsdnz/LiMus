@@ -1,8 +1,8 @@
 {
-  "name": "bili-music",
-  "productName": "BiliMusic",
+  "name": "limus",
+  "productName": "LiMus",
   "version": "0.1.1",
-  "description": "浮音 BiliMusic — 基于 B 站视频音源的桌面音乐播放器",
+  "description": "LiMus — 基于 B 站视频音源的桌面音乐播放器",
   "author": "mjsdnz",
   "main": "electron-main.js",
   "scripts": {
@@ -10,8 +10,8 @@
     "dist": "electron-builder --win"
   },
   "build": {
-    "appId": "com.mjsdnz.bili-music",
-    "productName": "BiliMusic",
+    "appId": "com.mjsdnz.limus",
+    "productName": "LiMus",
     "electronLanguages": [
       "en-US",
       "zh-CN",
@@ -35,7 +35,7 @@
       "icon": "build/icon.ico"
     },
     "msi": {
-      "shortcutName": "浮音BiliMusic",
+      "shortcutName": "LiMus",
       "additionalLightArgs": [
         "-sval"
       ]

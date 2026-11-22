@@ -1,5 +1,5 @@
 /**
- * 浮音 BiliMusic — 播放源
+ * LiMus — 播放源
  * BiliSource：用普通 HTMLAudioElement 播放 B 站 m4s 音频，
  * 并懒创建 Web Audio（MediaElementSource → Analyser）供可视化使用。
  */

@@ -1,5 +1,5 @@
 /**
- * 浮音 BiliMusic — 渲染层主逻辑
+ * LiMus — 渲染层主逻辑
  * 视图切换 / 搜索 / 播放队列 / 歌词 / 封面 / 匹配 / 可视化 / 迷你浏览器联动。
  */
 import { parseTitle } from './bilibili/title-parser.js';
