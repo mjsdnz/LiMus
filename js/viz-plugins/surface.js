@@ -87,8 +87,8 @@ export default {
     const step = Math.max(4, w / 160);
 
     const floorBase = h / 3;      // 上块地面基准线
-    const amp = h * 0.16;         // 地面在线上的起伏幅度
-    const botPlane = h * (2 / 3); // 下块顶边（固定）
+    const amp = h * 0.23;         // 起伏幅度（整体加大）
+    const botPlane = h * 0.74;    // 下块顶边（比 2/3 略低一些）
 
     // 上块地面：正序频谱，响的时候向上抬（左高右低）
     const floor = [];
