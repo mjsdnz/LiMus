@@ -576,3 +576,97 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px 
 #context-menu .menu-item.disabled { opacity: .4; pointer-events: none; }
 #context-menu .menu-sep { height: 1px; margin: 5px 6px; background: var(--border); }
 #context-menu .menu-shortcut { margin-left: auto; font-size: 11px; color: var(--text-3); }
+
+/* ================= 搜索模式分段控件 ================= */
+.segmented {
+  display: inline-flex; flex: none;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.segmented button {
+  height: 26px; padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12px; color: var(--text-3);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.segmented button:hover { color: var(--text); }
+.segmented button.active {
+  background: var(--surface-3);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+/* ================= 二级搜索：面包屑与歌曲行 ================= */
+.search-crumb {
+  display: flex; align-items: center; gap: var(--s3);
+  margin-bottom: var(--s4);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--border);
+}
+.search-crumb .crumb-song {
+  display: flex; align-items: center; gap: var(--s2);
+  min-width: 0; font-size: 13px; color: var(--text-2);
+}
+.search-crumb .crumb-song img {
+  width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex: none;
+}
+.search-crumb .crumb-title { font-weight: 600; color: var(--text); }
+.search-crumb .crumb-meta { color: var(--text-3); font-size: 12px; }
+.search-crumb .crumb-count { margin-left: auto; font-size: 12px; color: var(--text-3); }
+.search-crumb .crumb-back {
+  display: inline-flex; align-items: center; gap: 6px;
+  height: 28px; padding: 0 10px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.search-crumb .crumb-back:hover { background: var(--surface-3); color: var(--text); }
+.search-crumb .crumb-back svg { transform: rotate(180deg); }
+
+/* 一级：平台歌曲行 */
+.song-row {
+  display: flex; align-items: center; gap: var(--s3);
+  padding: var(--s2);
+  border-radius: var(--r-md);
+  border: 1px solid transparent;
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.song-row + .song-row { margin-top: 2px; }
+.song-row:hover { background: var(--surface-2); border-color: var(--border); }
+.song-cover {
+  width: 56px; height: 56px; border-radius: var(--r-sm);
+  object-fit: cover; background: var(--surface-3); flex: none;
+}
+.song-main { flex: 1; min-width: 0; }
+.song-title {
+  font-size: 14px; font-weight: 500;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.song-sub {
+  margin-top: 3px; font-size: 12px; color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.song-dur {
+  font-size: 12px; color: var(--text-3);
+  font-variant-numeric: tabular-nums; flex: none;
+}
+.song-src { flex: none; }
+.song-row .btn-find {
+  flex: none;
+  height: 30px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  font-size: 12px; color: var(--text-2);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.song-row .btn-find:hover {
+  background: var(--accent-weak);
+  border-color: var(--accent-line);
+  color: #C7D7FE;
+}
+.song-row .btn-find .icon { width: 14px; height: 14px; }

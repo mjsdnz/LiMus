@@ -19,7 +19,12 @@ let config = { sessdata: '', coverSource: 'auto', audioQuality: 'max', lyricSour
 const state = {
   queue: [],        // 播放队列：track 数组
   index: -1,        // 当前播放索引
-  results: [],      // 当前搜索结果
+  mode: 'platform', // 搜索模式：platform（平台→B站两级）| bili（B站直搜）
+  songs: [],        // 一级：平台歌曲
+  song: null,       // 二级：当前选中的平台歌曲
+  videos: [],       // 二级：B 站音源
+  keyword: '',
+  results: [],      // B站直搜结果
   view: 'search',
   visualizer: null,
   lyricEngine: null,
@@ -145,6 +150,31 @@ function makeTrackFromSearch(r) {
   };
 }
 
+/** 由「平台歌曲 + B站音源」构造曲目：元数据以平台为准（跳过解析/匹配） */
+function makeTrackFromSong(song, video) {
+  return {
+    bvid: video.bvid,
+    cid: video.cid || null,
+    rawTitle: video.title || '',
+    title: song.name,
+    artistText: song.artist,
+    upName: video.upName || '',
+    coverBili: video.pic || '',
+    coverNet: song.cover || '',
+    duration: video.durationSec || song.durationSec || 0,
+    musicScore: video.musicScore ?? null,
+    musicReasons: video.musicReasons || [],
+    confidence: 'high',
+    matched: true,
+    canonical: true,        // 已由平台定名，startTrack 跳过解析匹配
+    album: song.album || '',
+    songSource: song.source,
+    netSongId: song.source === 'netease' ? song.id : null,
+    qqSongMid: song.source === 'qq' ? song.id : null,
+    audioUrl: null,
+  };
+}
+
 /** 立即播放 + 后台正规化匹配 */
 async function startTrack(track) {
   state.matchToken++;
@@ -189,7 +219,13 @@ async function startTrack(track) {
 
   setupLyrics(track); // 先清空歌词，匹配后再填充
 
-  // 2) 后台匹配正规化元数据（网络歌词 + 封面）
+  // 2) canonical（一级平台搜索得到的曲目）无需匹配：元数据已权威
+  if (track.canonical) {
+    await loadLyricsFor(track, token);
+    return;
+  }
+
+  // 后台匹配正规化元数据（网络歌词 + 封面）
   try {
     const parsed = parseTitle(track.rawTitle, track.artistText);
     // 双引擎 fetcher：网易云 + QQ（matcher 内部取最优）
@@ -397,15 +433,131 @@ async function doSearch() {
   const kw = $('search-input').value.trim();
   if (!kw) return;
   switchView('search');
-  $('view-search').innerHTML = '<div class="empty-tip">搜索中…</div>';
+  if (state.mode === 'bili') return searchBiliDirect(kw);
+  return searchPlatform(kw);
+}
+
+// ---------------------------------------------------------------------------
+// 两级搜索
+//   一级：音乐平台（歌名/歌手/专辑/封面/歌词 都以平台为准）
+//   二级：用平台歌曲信息去 B 站找音源
+// ---------------------------------------------------------------------------
+function loadingTip(text) {
+  $('view-search').innerHTML = `<div class="empty-tip">${esc(text)}</div>`;
+}
+
+async function searchPlatform(kw) {
+  loadingTip('正在音乐平台搜索…');
+  const res = await api.musicSearch(kw);
+  if (!res.ok) { $('view-search').innerHTML = `<div class="empty-tip">平台搜索失败：${esc(res.error)}</div>`; return; }
+  state.songs = res.data || [];
+  state.song = null;
+  state.keyword = kw;
+  renderPlatformResults();
+}
+
+async function searchBiliDirect(kw) {
+  loadingTip('正在 B 站搜索…');
   const res = await api.search(kw);
   if (!res.ok) {
-    $('view-search').innerHTML = `<div class="empty-tip">搜索失败：${res.error}</div>`;
+    $('view-search').innerHTML = `<div class="empty-tip">搜索失败：${esc(res.error)}</div>`;
     return;
   }
+  state.keyword = kw;
   // 音乐相关性重排 + 过滤（"仅音乐"开关；过滤后不足 3 条自动放回全部）
   state.results = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
   renderSearchResults();
+}
+
+/** 一级结果：平台歌曲列表 */
+function renderPlatformResults() {
+  const wrap = $('view-search');
+  wrap.innerHTML = '';
+  if (!state.songs.length) {
+    wrap.innerHTML = '<div class="empty-tip">平台没有找到歌曲，换个关键词，或切到「B站直搜」</div>';
+    return;
+  }
+  state.songs.forEach((song) => {
+    const row = document.createElement('div');
+    row.className = 'song-row';
+    row.innerHTML = `
+      <img class="song-cover" alt="" />
+      <div class="song-main">
+        <div class="song-title">${esc(song.name)}</div>
+        <div class="song-sub">${esc(song.artist)}${song.album ? ' · ' + esc(song.album) : ''}</div>
+      </div>
+      <span class="song-dur">${fmtTime(song.durationSec || 0)}</span>
+      <span class="badge song-src ${song.source === 'qq' ? 'rel-mid' : 'rel-high'}">${song.source === 'qq' ? 'QQ音乐' : '网易云'}</span>
+      <button class="btn-find" title="在 B 站找这首歌的音源">
+        <svg class="icon"><use href="#i-search"/></svg><span>找音源</span>
+      </button>`;
+    applyCoverImg(row.querySelector('.song-cover'), { coverNet: song.cover });
+    row.addEventListener('click', () => openSongSources(song));
+    wrap.appendChild(row);
+  });
+}
+
+/** 二级：用平台歌曲信息找 B 站音源 */
+async function openSongSources(song) {
+  state.song = song;
+  loadingTip(`正在 B 站搜索「${song.name} ${song.artist}」音源…`);
+  const res = await api.sourceSearch({ name: song.name, artist: song.artist });
+  if (!res.ok) {
+    $('view-search').innerHTML = `<div class="empty-tip">B 站搜索失败：${esc(res.error)}</div>`;
+    return;
+  }
+  state.videos = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
+  renderSourceResults();
+}
+
+/** 二级结果：B 站音源列表（元数据来自平台歌曲） */
+function renderSourceResults() {
+  const wrap = $('view-search');
+  const song = state.song;
+  wrap.innerHTML = '';
+
+  const crumb = document.createElement('div');
+  crumb.className = 'search-crumb';
+  crumb.innerHTML = `
+    <button class="crumb-back" id="crumb-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>平台结果</span></button>
+    <div class="crumb-song">
+      <img alt="" />
+      <div>
+        <div class="crumb-title">${esc(song.name)}</div>
+        <div class="crumb-meta">${esc(song.artist)}${song.album ? ' · ' + esc(song.album) : ''}</div>
+      </div>
+    </div>
+    <span class="crumb-count">找到 ${state.videos.length} 个 B 站音源</span>`;
+  applyCoverImg(crumb.querySelector('img'), { coverNet: song.cover });
+  wrap.appendChild(crumb);
+
+  if (!state.videos.length) {
+    const tip = document.createElement('div');
+    tip.className = 'empty-tip';
+    tip.textContent = '这首歌在 B 站没找到音源。试试「B站直搜」或换一首。';
+    wrap.appendChild(tip);
+  }
+
+  state.videos.forEach((v) => {
+    const track = makeTrackFromSong(song, v);
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    row.dataset.bvid = track.bvid;
+    row.innerHTML = `
+      <img class="result-cover" alt="" />
+      <div><div class="result-title">${esc(track.title)}</div>
+        <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
+      <span class="result-dur">${fmtTime(track.duration)}</span>
+      ${relevanceHtml(track)}
+      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
+    applyCoverImg(row.querySelector('.result-cover'), track);
+    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
+    row.addEventListener('dblclick', () => startTrack(track));
+    wrap.appendChild(row);
+  });
+
+  $('crumb-back').addEventListener('click', renderPlatformResults);
+  markPlayingRow(state.queue[state.index]?.bvid);
 }
 
 function badgeHtml(confidence) {
@@ -771,6 +923,19 @@ document.addEventListener('contextmenu', (e) => {
     showContextMenu(e.clientX, e.clientY, trackMenuItems(t, { queueIndex: inQueue ? Number(row.dataset.queueIndex) : null }));
     return;
   }
+  const songRow = e.target.closest('.song-row');
+  if (songRow && state.songs.length) {
+    e.preventDefault();
+    const idx = [...document.querySelectorAll('.song-row')].indexOf(songRow);
+    const song = state.songs[idx];
+    if (!song) return;
+    showContextMenu(e.clientX, e.clientY, [
+      { label: '在 B 站找音源', icon: 'i-search', action: () => openSongSources(song) },
+      { sep: true },
+      { label: '复制歌名', icon: 'i-copy', action: () => copyText(`${song.name} ${song.artist}`) },
+    ]);
+    return;
+  }
   if (e.target.closest('#now-playing')) {
     e.preventDefault();
     const track = state.queue[state.index];
@@ -810,11 +975,28 @@ document.querySelectorAll('.nav-btn').forEach((b) =>
     if (b.dataset.view === 'playlist') updatePlaylistView();
   }));
 $('search-btn').addEventListener('click', doSearch);
+
+// 搜索模式切换（平台两级 / B站直搜）
+document.querySelectorAll('#search-mode button').forEach((b) => {
+  b.addEventListener('click', () => {
+    state.mode = b.dataset.mode;
+    document.querySelectorAll('#search-mode button').forEach((x) => {
+      const on = x === b;
+      x.classList.toggle('active', on);
+      x.setAttribute('aria-selected', String(on));
+    });
+    // 有当前关键词就直接按新模式重搜
+    const kw = $('search-input').value.trim();
+    if (kw) doSearch();
+  });
+});
 $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
 (async function init() {
   config = await api.getConfig();
+  document.querySelectorAll('#search-mode button').forEach((x) =>
+    x.classList.toggle('active', x.dataset.mode === state.mode));
   fillSettings();
   updateLoginBadge();
   restoreQueue();

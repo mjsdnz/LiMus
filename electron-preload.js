@@ -23,6 +23,9 @@ contextBridge.exposeInMainWorld('biliAPI', {
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),
   netLyric: (id) => callBili('netLyric', { id }),
+  // 一级搜索：平台合并结果；二级搜索：按平台歌曲找 B 站音源
+  musicSearch: (keyword) => callBili('musicSearch', { keyword }),
+  sourceSearch: (song) => callBili('sourceSearch', song),
   // QQ 音乐（双引擎匹配的第二数据源 + 歌词）
   qqSearch: (keyword) => callBili('qqSearch', { keyword }),
   qqLyric: (songmid) => callBili('qqLyric', { songmid }),

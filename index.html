@@ -74,6 +74,11 @@
           <input id="search-input" type="text" placeholder="搜索歌曲 / 歌手 / UP 主" spellcheck="false" />
         </div>
 
+        <div class="segmented" id="search-mode" role="tablist" aria-label="搜索模式">
+          <button data-mode="platform" class="active" role="tab" aria-selected="true">平台搜索</button>
+          <button data-mode="bili" role="tab" aria-selected="false">B站直搜</button>
+        </div>
+
         <label class="pill-toggle" title="按音乐相关性过滤并排序搜索结果">
           <input type="checkbox" id="music-only" checked />
           <span class="pill-track"><span class="pill-thumb"></span></span>

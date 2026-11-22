@@ -265,7 +265,87 @@ async function _selfMid() {
   return _selfMid.v;
 }
 
-// ── 音乐平台搜索（正规化匹配用）─────────────────────────────
+// ── 一级搜索：音乐平台（元数据权威源）────────────────────────
+/**
+ * 平台搜索合并层：同时查网易云 + QQ，按 (歌名, 主歌手) 归一化去重，
+ * 返回统一结构供 UI 展示（一级列表）：
+ *   { source:'netease'|'qq', id, name, artist, album, durationSec, cover }
+ * 排序：关键词完全命中 > 包含 > 其它，同档内 QQ 官方曲库略优先。
+ */
+function _normKey(s) {
+  return String(s || '').toLowerCase()
+    .replace(/[（(].*?[)）]/g, '')
+    .replace(/[\s\-–—_·・'".、,，]/g, '')
+    .trim();
+}
+
+async function musicSearch(keyword) {
+  const kw = String(keyword || '').trim();
+  if (!kw) return [];
+  const [net, qq] = await Promise.all([
+    netSearch(kw).catch(() => []),
+    qqSearch(kw).catch(() => []),
+  ]);
+
+  const kwNorm = _normKey(kw);
+  // 版本/翻唱标记：这类条目不是原曲，一级列表里应排在原版后面
+  const VARIANT_RE = /(深情版|女声|男声|童声|独唱|合唱|对唱|翻唱|cover|live|现场|伴奏|纯音乐|钢琴版|吉他版|古筝|二胡|dj|remix|remake|抖音|热播|片段|铃声|升调|降调|加速|慢速|0\.8x|1\.2x|中文版|英文版|粤语版|纯享|完整版)/i;
+
+  const scoreOf = (name, artist) => {
+    const n = _normKey(name), a = _normKey(artist);
+    let s = 0;
+    if (n === kwNorm) s += 100;
+    else if (n.includes(kwNorm)) s += 60;
+    else if (kwNorm.includes(n)) s += 40;
+    // 关键词里带歌手名时，命中该歌手是强信号（说明是原唱条目）
+    if (a && kwNorm.includes(a)) s += 60;
+    // 歌名里塞进歌手名的（如「晴天周杰伦(从前从前…)」是二次上传的命名），降权
+    if (n.length > a.length && a && n.includes(a)) s -= 25;
+    if (VARIANT_RE.test(name) || VARIANT_RE.test(artist)) s -= 30;
+    // 名字越短越可能是原版（变体通常带后缀），同分时优先
+    s -= Math.min(9, Math.max(0, name.length - kwNorm.length));
+    return s;
+  };
+
+  const seen = new Set();
+  const merged = [];
+  const push = (item) => {
+    const key = _normKey(item.name) + '|' + _normKey(String(item.artist).split('/')[0]);
+    if (seen.has(key)) return;
+    seen.add(key);
+    merged.push({ ...item, _score: scoreOf(item.name, item.artist) });
+  };
+
+  for (const s of qq) push({ source: 'qq', id: s.id, name: s.name, artist: s.artist, album: s.album || '', durationSec: s.durationSec, cover: s.cover || '' });
+  for (const s of net) push({ source: 'netease', id: s.id, name: s.name, artist: s.artist, album: s.album || '', durationSec: s.durationSec, cover: s.cover || '' });
+
+  merged.sort((a, b) => (b._score - a._score) || (a.source === 'qq' ? -1 : 1));
+  return merged.slice(0, 30);
+}
+
+// ── 二级搜索：按平台歌曲信息找 B 站音源 ─────────────────────
+/**
+ * 用「歌名 + 歌手」在 B 站搜视频，并按音乐相关性重排。
+ * 与一级结果组合后，歌名/歌手/封面/歌词都以平台为准，B 站只提供音频。
+ */
+async function sourceSearch({ name, artist, limit = 12 }) {
+  const kw = [name, artist].filter(Boolean).join(' ').trim();
+  if (!kw) return [];
+  const [exact, loose] = await Promise.all([
+    search(`${name} ${artist}`.trim()).catch(() => []),
+    search(name).catch(() => []),
+  ]);
+  // 合并去重（保持精确查询在前），交给渲染层用 relevance 排序
+  const seen = new Set();
+  const out = [];
+  for (const v of [...exact, ...loose]) {
+    if (seen.has(v.bvid)) continue;
+    seen.add(v.bvid);
+    out.push(v);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
 /** 网易云搜索（公开实例）。失败返回 []（matcher 对空结果降级） */
 async function netSearch(keyword) {
   try {
@@ -368,6 +448,8 @@ const handlers = {
   biliFavList: ({ metaId, page }) => favList(metaId, page),
   biliStatus: () => ({ loggedIn: isLoggedIn() }),
   netSearch: ({ keyword }) => netSearch(keyword),
+  musicSearch: ({ keyword }) => musicSearch(keyword),
+  sourceSearch: ({ name, artist, limit }) => sourceSearch({ name, artist, limit }),
   netLyric: ({ id }) => netLyric(id),
   qqSearch: ({ keyword }) => qqSearch(keyword),
   qqLyric: ({ songmid }) => qqLyric(songmid),
