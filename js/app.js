@@ -349,34 +349,56 @@ async function loadLyricsFor(track, token) {
   else lrc = (await tryNet()) || (await tryCC()); // auto
 
   if (token !== state.matchToken) return;
-  if (state.lyricEngine) state.lyricEngine.setLyrics(sanitizeLrc(lrc, track) || '');
-  if (!lrc) $('lyrics-current').textContent = '— 暂无歌词 —';
+  const clean = sanitizeLrc(lrc, track) || '';
+  if (state.lyricEngine) state.lyricEngine.setLyrics(clean);
+  renderLyricsList(state.lyricEngine ? state.lyricEngine.lyrics : []);
 }
 
 function setupLyrics() {
   state.lyricEngine = new LyricsEngine('');
-  $('lyrics-current').textContent = '— 暂无歌词 —';
-  $('lyrics-next').textContent = '';
+  renderLyricsList([]);
   clearInterval(state.lyricTimer);
-  // 每 200ms 刷新当前行（无歌词时保留占位文案，不要把 "— 暂无歌词 —" 刷成空串）
+  // 每 200ms 跟随（整份歌词渲染 + 高亮滚动，而不是只有两行）
   state.lyricTimer = setInterval(() => {
     if (!state.lyricEngine || !source.playing) return;
     const lines = state.lyricEngine.lyrics;
     if (!lines || !lines.length) return;
     const t = source.currentTime;
     const idx = state.lyricEngine.getCurrentLyric(t);
-    if (idx < 0) {
-      // 前奏阶段：还没有歌词行，把第一行作为"即将演唱"预告
-      $('lyrics-current').textContent = '♪';
-      $('lyrics-next').textContent = lines[0].text || '';
-      return;
-    }
-    const cur = state.lyricEngine.getDisplayLines(t);
-    if (cur) {
-      $('lyrics-current').textContent = cur.current || '';
-      $('lyrics-next').textContent = cur.next || '';
-    }
+    highlightLyric(idx);
   }, 200);
+}
+
+/** 把整份歌词渲染成可滚动列表 */
+function renderLyricsList(lines) {
+  const box = $('lyrics-scroll');
+  if (!box) return;
+  if (!lines || !lines.length) {
+    box.innerHTML = '<div class="lyric-line active">— 暂无歌词 —</div>';
+    state.lyricIndex = -1;
+    return;
+  }
+  box.innerHTML = lines.map((l, i) =>
+    `<div class="lyric-line" data-i="${i}">${esc(l.text || '♪')}</div>`).join('');
+  state.lyricIndex = -1;
+}
+
+/** 高亮当前行并把它滚到中间 */
+function highlightLyric(idx) {
+  const box = $('lyrics-scroll');
+  if (!box) return;
+  const rows = box.querySelectorAll('.lyric-line');
+  if (!rows.length) return;
+  const i = Math.max(0, Math.min(rows.length - 1, idx));
+  if (state.lyricIndex === i) return;
+  state.lyricIndex = i;
+  rows.forEach((r, n) => {
+    r.classList.toggle('active', n === i);
+    r.classList.toggle('near', Math.abs(n - i) === 1);
+  });
+  const row = rows[i];
+  const top = row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
+  box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 // ---------------------------------------------------------------------------

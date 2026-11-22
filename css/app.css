@@ -710,3 +710,50 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: inset 2px 2px 4px
   .search-field { flex-basis: 320px; }
   .np-grid { grid-template-columns: 220px minmax(0, 1fr); }
 }
+
+/* ================= 修正与新增 ================= */
+/* 搜索框：通用 input 规则覆盖了左侧留白，导致图标压字 */
+#topbar .search-field input { padding-left: 46px; }
+#topbar .search-field .icon { left: 16px; color: var(--text-3); }
+
+/* 歌词：整份滚动 + 当前行高亮 */
+.lyrics-scroll {
+  position: relative;
+  max-height: calc(100vh - 320px);
+  min-height: 220px;
+  overflow: hidden;                 /* 只用脚本滚动，隐藏原生滚动条 */
+  display: flex; flex-direction: column;
+  gap: 10px;
+  padding: 40% 8px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  scroll-behavior: smooth;
+}
+.lyric-line {
+  font-size: 17px; line-height: 1.55; font-weight: var(--fw-medium);
+  color: var(--text-3);
+  text-align: center;
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  transition: color var(--t-fast) var(--ease), font-size var(--t-fast) var(--ease),
+              box-shadow var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
+  opacity: 0.7;
+}
+.lyric-line.near { opacity: 0.9; }
+/* 当前行：放大 + accent + 轻微凸起（新拟物的"抬起来"） */
+.lyric-line.active {
+  font-size: 30px; font-weight: var(--fw-semibold);
+  color: var(--accent);
+  opacity: 1;
+  padding: 6px 10px;
+  box-shadow: var(--raise-sm);
+  background: var(--base);
+}
+
+/* 全屏可视化：浅色底一点氛围，避免纯平 */
+.viz-full {
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(109, 93, 252, 0.12), transparent 70%),
+    radial-gradient(50% 40% at 80% 100%, rgba(78, 205, 196, 0.10), transparent 70%),
+    var(--base);
+}
