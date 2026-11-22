@@ -1109,14 +1109,7 @@ function renderAccount(info = {}) {
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !loggedIn);
 
   // 导航轨底部账号块
-  const railName = $('rail-name');
-  if (railName) railName.textContent = loggedIn ? (info.uname || '已登录') : '未登录';
-  const railFace = $('rail-face');
-  if (railFace) {
-    const url = loggedIn ? (state.accountFace || '') : '';
-    if (url) { railFace.src = url; railFace.classList.add('show'); }
-    else { railFace.removeAttribute('src'); railFace.classList.remove('show'); }
-  }
+  // 导航轨底部账号块已移除（用户反馈没用），账号信息只在设置页展示
 }
 
 function updateLoginBadge() { renderAccount({ loggedIn: !!config.hasSession }); }

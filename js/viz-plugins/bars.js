@@ -1,18 +1,18 @@
 /**
- * viz-plugins/bars.js — 胶囊柱频谱（重设计）
+ * viz-plugins/bars.js — 新拟物柱状频谱
  *
- * 设计要点（参考音乐可视化风格调研）：圆角胶囊柱 + 垂直渐变 +
- * 基线倒影（渐隐）+ 缓慢下落的峰值帽（peak cap），浅色底上也清晰。
- * 峰值帽是"活"的关键：柱子在跳，帽在慢慢掉，视觉上不呆板。
+ * 语言：每根柱子是"凹槽"（同色内凹），里面有随音乐升降的"胶囊"
+ * （凸起、accent 淡染），顶部一枚小的凸起点（峰值帽）。
+ * 凹槽 + 凸起的对比就是新拟物本身，因此不再使用彩色渐变柱。
  */
 
-import { PALETTE, hex, rmsAlpha } from './theme.js';
+import { NEU, neuGroove, neuRaised, rmsAlpha } from './theme.js';
 
-const peaks = [];   // 每根柱子的峰值（跨帧保持）
+const peaks = [];
 
 export default {
   name: 'bars',
-  description: '胶囊柱频谱',
+  description: '新拟物柱状',
 
   render(ctx, w, h, data, opts) {
     const { bars, rms, mode } = data;
@@ -20,85 +20,58 @@ export default {
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
 
-    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.22);
+    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.25);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 10, padTop = 16, padBottom = 14;
+    const padX = 16, padTop = 28, padBottom = 32;
     const usableW = w - padX * 2;
     const usableH = h - padTop - padBottom;
     const baseline = h - padBottom;
 
-    // 柱宽：留 40% 间隙，宽度上限 18，避免大屏上变成粗条
-    const gap = Math.max(2, usableW / n * 0.4);
-    const barW = Math.max(2, Math.min(18, usableW / n - gap));
-    const step = barW + gap;
-
-    const grad = ctx.createLinearGradient(0, padTop, 0, baseline);
-    grad.addColorStop(0, hex(PALETTE.blue));      // blurple
-    grad.addColorStop(0.6, hex(PALETTE.purple));  // mint
-    grad.addColorStop(1, hex(PALETTE.pink));      // coral
+    const slot = usableW / n;
+    const barW = Math.max(10, Math.min(26, slot * 0.66));
+    const step = usableW / n;
+    const r = barW / 2;
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // ── 基线：一条极淡的凹槽线，给柱群一个"落地"参照 ──
-    ctx.fillStyle = 'rgba(120, 128, 145, 0.16)';
-    ctx.fillRect(padX, baseline + 1, usableW, 1);
-
-    // ── 柱体 + 峰值帽 ──
-    ctx.fillStyle = grad;
     for (let i = 0; i < n; i++) {
+      const x = padX + i * step + (step - barW) / 2;
       const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const barH = Math.max(6, v * usableH);
-      const x = padX + i * step;
+
+      // 凹槽（整条轨道）
+      neuGroove(ctx, x, padTop, barW, usableH, r);
+
+      // 凸起胶囊（电平高度，从底部向上）
+      const barH = Math.max(barW, v * usableH);
       const y = baseline - barH;
-      const r = barW / 2;
+      neuRaised(ctx, x, y, barW, barH, r, NEU.base);
 
-      // 胶囊：上下都是半圆
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x, y, barW, barH, r)
-        : ctx.rect(x, y, barW, barH);
-      ctx.fill();
+      // 电平顶端染色（accent 淡染，指示"到这里了"）
+      ctx.save();
+      capsuleClip(ctx, x, y, barW, barH, r);
+      ctx.fillStyle = 'rgba(109, 93, 252, 0.32)';
+      ctx.fillRect(x, y, barW, barH);
+      ctx.restore();
 
-      // 峰值帽：真值升高时更新，否则缓慢下落（0.006 每帧）
+      // 峰值帽：小凸起点，缓慢下落
       const cur = peaks[i] || 0;
-      peaks[i] = v >= cur ? v : Math.max(0, cur - 0.006);
-      if (peaks[i] > 0.02) {
-        const py = baseline - Math.max(barH, peaks[i] * usableH) - 5;
-        ctx.globalAlpha = alpha * 0.85;
-        ctx.beginPath();
-        ctx.roundRect ? ctx.roundRect(x, py, barW, 3, 1.5)
-          : ctx.rect(x, py, barW, 3);
-        ctx.fillStyle = hex(PALETTE.blue);
-        ctx.fill();
-        ctx.globalAlpha = alpha;
-        ctx.fillStyle = grad;
+      peaks[i] = v >= cur ? v : Math.max(0, cur - 0.005);
+      if (peaks[i] > 0.03) {
+        const py = baseline - Math.max(barH, peaks[i] * usableH) - 8;
+        neuRaised(ctx, x + barW * 0.25, py, barW * 0.5, 4, 2, '#CFC8FF');
       }
     }
-
-    // ── 倒影：基线以下的柱体镜像，越往下越淡 ──
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, baseline + 2, w, Math.max(0, h - baseline - 2));
-    ctx.clip();
-    ctx.translate(0, baseline * 2);
-    ctx.scale(1, -1);
-    const reflGrad = ctx.createLinearGradient(0, padTop, 0, baseline);
-    reflGrad.addColorStop(0, 'rgba(109, 93, 252, 0)');
-    reflGrad.addColorStop(1, 'rgba(109, 93, 252, 0.18)');
-    ctx.fillStyle = reflGrad;
-    for (let i = 0; i < n; i++) {
-      const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const barH = Math.max(6, v * usableH);
-      const x = padX + i * step;
-      const r = barW / 2;
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x, baseline - barH, barW, barH, r)
-        : ctx.rect(x, baseline - barH, barW, barH);
-      ctx.fill();
-    }
-    ctx.restore();
 
     ctx.restore();
   },
 };
+
+function capsuleClip(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, rr); ctx.clip(); return; }
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+}

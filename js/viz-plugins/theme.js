@@ -99,3 +99,80 @@ export function smoothPath(ctx, pts) {
     ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y);
   }
 }
+
+/* ==========================================================================
+   新拟物绘制工具（canvas 版）
+   --------------------------------------------------------------------------
+   规范：元素与背景同色，靠"左上白光 + 右下暗影"表达凹凸。
+   canvas 没有 inset 阴影，这里用两种近似：
+     · 凹陷（凹槽）：同色填充 + 内圈左上暗、右下亮的两道描边（clip 内绘制）
+     · 凸起（胶囊）：同色/浅色填充 + 两次带偏移的投影（右下暗、左上亮）
+   投影用硬偏移 + 小半径模糊，比大模糊更接近新拟物的"实心感"，也更快。
+   ========================================================================== */
+export const NEU = {
+  base: '#E0E5EC',
+  light: '#FFFFFF',
+  dark: '#B8BCC2',
+  accent: PALETTE.blue,          // blurple
+  tint: 'rgba(109, 93, 252, 0.22)',
+};
+
+/** 胶囊路径 */
+export function capsulePath(ctx, x, y, w, h, r) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  if (ctx.roundRect) { ctx.roundRect(x, y, w, h, rr); return; }
+  ctx.moveTo(x + rr, y);
+  ctx.lineTo(x + w - rr, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + rr);
+  ctx.lineTo(x + w, y + h - rr);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+  ctx.lineTo(x + rr, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - rr);
+  ctx.lineTo(x, y + rr);
+  ctx.quadraticCurveTo(x, y, x + rr, y);
+  ctx.closePath();
+}
+
+/** 凹槽：同色填充 + 内缘左上暗 / 右下亮 */
+export function neuGroove(ctx, x, y, w, h, r) {
+  capsulePath(ctx, x, y, w, h, r);
+  // 凹槽本体比基底略深一档，才看得出"刻进去了"
+  ctx.fillStyle = '#D6DBE3';
+  ctx.fill();
+  ctx.save();
+  capsulePath(ctx, x, y, w, h, r);
+  ctx.clip();
+  const lw = 2;
+  capsulePath(ctx, x + lw, y + lw, w, h, r);
+  ctx.strokeStyle = 'rgba(184, 188, 194, 0.85)';
+  ctx.lineWidth = lw;
+  ctx.stroke();
+  capsulePath(ctx, x - lw, y - lw, w, h, r);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** 凸起胶囊：同色/浅色填充 + 右下暗影 + 左上高光 */
+export function neuRaised(ctx, x, y, w, h, r, fill) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(184, 188, 194, 0.95)';
+  ctx.shadowBlur = 5;
+  ctx.shadowOffsetX = 3;
+  ctx.shadowOffsetY = 3;
+  capsulePath(ctx, x, y, w, h, r);
+  ctx.fillStyle = fill || NEU.base;
+  ctx.fill();
+
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.95)';
+  ctx.shadowOffsetX = -3;
+  ctx.shadowOffsetY = -3;
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 电磁粒度：把 rms 平滑成 0..1，供各插件做整体呼吸 */
+export function useRms(mode, rms, ref, lerp) {
+  return rmsAlpha(mode, rms, ref, lerp);
+}
