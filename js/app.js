@@ -970,13 +970,29 @@ document.addEventListener('keydown', (e) => {
 (() => {
   const layer = $('now-layer');
   if (!layer) return;
-  // 鼠标进入顶部热区就一直显示；离开才收起（不再用超时，
-  // 否则"移上去停顿一下看按钮"时它会消失，点不到 —— 用户反馈就是这个）
+  // 鼠标进入顶部热区就一直显示；离开才收起。
+  // 注意：鼠标划入顶栏时浏览器会补发 mouseleave/mouseenter，
+  // 直接"离开即隐藏"会和 mousemove 互相打架 → 出现闪烁。
+  // 这里统一走 180ms 去抖：任何一次新的 mousemove 都会取消收起。
+  let hideTimer = null;
+  const show = () => {
+    clearTimeout(hideTimer);
+    hideTimer = null;
+    layer.classList.add('peek');
+  };
+  const scheduleHide = () => {
+    if (hideTimer) return;
+    hideTimer = setTimeout(() => {
+      hideTimer = null;
+      layer.classList.remove('peek');
+    }, 180);
+  };
   layer.addEventListener('mousemove', (e) => {
-    if (e.clientY <= 72) layer.classList.add('peek');
-    else if (e.clientY > 120) layer.classList.remove('peek');
+    if (e.clientY <= 72) show();
+    else if (e.clientY > 120) scheduleHide();
+    else clearTimeout(hideTimer), hideTimer = null;   // 中间过渡带：保持现状
   });
-  layer.addEventListener('mouseleave', () => layer.classList.remove('peek'));
+  layer.addEventListener('mouseleave', scheduleHide);
 })();
 
 $('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());

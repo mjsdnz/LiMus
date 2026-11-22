@@ -880,3 +880,6 @@ body {
    np-bar 提升到独立层，确保 .np-topbar 在其之上 */
 .np-bar { position: relative; z-index: 50; }
 .np-topbar { z-index: 51; }
+
+/* 顶部栏只用透明度过渡（位移会让元素在指针下移动，加剧闪烁） */
+.np-topbar { transform: none !important; }
