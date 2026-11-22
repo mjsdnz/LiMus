@@ -9,9 +9,9 @@
  */
 
 export const PALETTE = {
-  blue: [59, 130, 246],     // #3B82F6
-  purple: [99, 102, 241],   // #6366F1
-  pink: [167, 139, 250],    // #A78BFA（淡紫，替换原粉色系）
+  blue: [109, 93, 252],     // #6D5DFC（新拟物 accent blurple）
+  purple: [78, 205, 196],   // #4ECDC4（mint）
+  pink: [255, 107, 107],    // #FF6B6B（coral）
 };
 
 export const hex = (rgb) => '#' + rgb.map((v) => v.toString(16).padStart(2, '0')).join('');

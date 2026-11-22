@@ -393,7 +393,12 @@ function updateProgress() {
   const cur = source.currentTime, dur = source.duration;
   $('time-cur').textContent = fmtTime(cur);
   $('time-total').textContent = fmtTime(dur);
-  if (!seeking && dur) $('progress').value = Math.round((cur / dur) * 1000);
+  if (!seeking && dur) {
+    const bar = $('progress');
+    bar.value = Math.round((cur / dur) * 1000);
+    // 新拟物主题用 --fill 画"已播放"区间
+    bar.style.setProperty('--fill', ((cur / dur) * 100).toFixed(2) + '%');
+  }
 }
 
 // 进度条拖动：拖动中实时反馈（时间文本 + 轨道高亮），松手 seek
@@ -403,6 +408,7 @@ $('progress').addEventListener('input', () => {
   const dur = source.duration;
   if (dur) {
     const target = (Number($('progress').value) / 1000) * dur;
+    $('progress').style.setProperty('--fill', (Number($('progress').value) / 10).toFixed(2) + '%');
     $('time-cur').textContent = fmtTime(target);
     $('dock-progress').classList.add('dragging');
   }
@@ -1052,6 +1058,8 @@ $('cfg-save').addEventListener('click', async () => {
 /** 设置页账号区渲染（徽标 / 昵称 / 头像 / 按钮） */
 function renderAccount(info = {}) {
   const loggedIn = info.loggedIn ?? !!config.hasSession;
+  // 先缓存头像 URL，卡片和导航轨都用它（之前顺序错了，卡片拿不到）
+  if (info.face) state.accountFace = String(info.face).replace(/^http:/, 'https:');
   const badge = $('login-badge');
   if (badge) {
     badge.textContent = loggedIn ? (info.vip ? '大会员' : '已登录') : '未登录';
@@ -1075,9 +1083,6 @@ function renderAccount(info = {}) {
   const logoutBtn = $('bili-logout-btn');
   if (loginBtn) loginBtn.classList.toggle('hidden', loggedIn);
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !loggedIn);
-
-  if (info.face) state.accountFace = info.face.replace(/^http:/, 'https:');
-  const faceUrl = state.accountFace || (info.face ? String(info.face).replace(/^http:/, 'https:') : '');
 
   // 导航轨底部账号块
   const railName = $('rail-name');
@@ -1129,11 +1134,10 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 function paintNowPlaying(track) {
   if (!track) return;
   applyCoverImg($('np-cover'), track);
-  // 环境光：把封面作为模糊背景（取不到封面时清空，回落到默认深色）
+  // 环境光：新拟物主题用纯色光晕（不再把封面图铺到背景层，
+  // 那样会在浅色主题下整屏都是放大的专辑图）
   const glow = $('np-glow');
-  if (glow && $('np-cover') && $('np-cover').src) {
-    glow.style.backgroundImage = `url("${$('np-cover').src}")`;
-  }
+  if (glow) glow.style.backgroundImage = '';
   $('np-title').textContent = track.title || '未播放';
   $('np-artist').textContent = track.artistText || '';
   const badges = [];
