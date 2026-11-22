@@ -40,8 +40,32 @@ function toast(msg, ms = 2600) {
   toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
 }
 
-function fmtTime(sec) {
-  if (!isFinite(sec)) return '0:00';
+// 播放队列持久化：重启恢复（音频地址是时效签名 URL，不存，播放时重取）
+function saveQueue() {
+  try {
+    const slim = state.queue.map(t => ({
+      bvid: t.bvid, cid: t.cid, title: t.title, rawTitle: t.rawTitle,
+      artistText: t.artistText, duration: t.duration, pic: t.pic,
+      coverNet: t.coverNet, confidence: t.confidence,
+    }));
+    localStorage.setItem('bm-queue', JSON.stringify({ queue: slim, index: state.index }));
+  } catch (e) { /* 配额/序列化失败忽略 */ }
+}
+
+function restoreQueue() {
+  try {
+    const raw = localStorage.getItem('bm-queue');
+    if (!raw) return;
+    const { queue, index } = JSON.parse(raw);
+    if (Array.isArray(queue) && queue.length) {
+      state.queue = queue;
+      state.index = Math.min(Math.max(0, index), queue.length - 1);
+      updatePlaylistView();
+    }
+  } catch (e) { /* 损坏则忽略 */ }
+}
+
+function fmtTime(sec) {  if (!isFinite(sec)) return '0:00';
   const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
   return `${m}:${String(s).padStart(2, '0')}`;
 }
@@ -115,6 +139,7 @@ async function startTrack(track) {
     state.index++;
   }
   updatePlaylistView();
+  saveQueue();
 
   try {
     await source.load(track);
@@ -258,6 +283,7 @@ async function playIndex(i) {
   const track = state.queue[i];
   if (!track) return;
   state.index = i;
+  saveQueue();
   await startTrack(track);
 }
 
@@ -393,7 +419,9 @@ function toggleVisualizer() {
       };
       state.visualizer = new Visualizer($('viz-canvas'), engineLike, { mode: 'local' });
     }
-    if (source.playing) state.visualizer.start();
+    // 无条件 start：静默态由 visualizer 内部 10fps 降帧兜底；
+    // 之前条件在 source.playing 上，首次点击时偶发不启动（AudioContext 恢复竞态）
+    if (state.visualizer) state.visualizer.start();
   } else if (state.visualizer) {
     state.visualizer.stop();
   }
@@ -464,6 +492,7 @@ $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 (async function init() {
   config = await api.getConfig();
   fillSettings();
+  restoreQueue();
   switchView('search');
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
 })();

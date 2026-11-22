@@ -192,6 +192,13 @@ export class Visualizer {
     // （展开可视化界面时高度 67px → 236px），不重新适配就会被拉伸变形。
     this._setupCanvas();
 
+    // 布局未就绪（clientWidth 为 0）时跳过本帧：
+    // 否则插件拿到 NaN 尺寸，createLinearGradient 等抛异常会杀死整个 rAF 链
+    if (!this.width || !this.height) {
+      this.rafId = requestAnimationFrame(() => this._render());
+      return;
+    }
+
     // ─── 取频谱数据 ───
     let normalizedBars;
     let rms = 0;
