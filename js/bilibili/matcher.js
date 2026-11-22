@@ -47,6 +47,13 @@ function _artistOverlap(candArtist, songArtist) {
   return 0;
 }
 
+// 翻唱/伴奏/营销版标记：这类条目的元数据不是"原曲"，命中要降权
+const DERIVED_RE = /(翻唱|cover|原唱是?|女声|男声|童声|独唱|合唱|对唱|伴奏|纯音乐|卡点|抖音|热播|片段|铃声|remix|dj|remake|慢摇|0\.8x|1\.2x|夜间|钢琴版|吉他版|古筝|二胡|live|演唱会|现场版)/i;
+
+function _derivedPenalty(song) {
+  return DERIVED_RE.test(song.name || '') || DERIVED_RE.test(song.artist || '') ? 0.12 : 0;
+}
+
 function _durationScore(videoSec, songSec) {
   if (!videoSec || !songSec) return 0.4;         // 缺时长给中性分
   const diff = Math.abs(videoSec - songSec);
@@ -97,8 +104,8 @@ export async function matchMusic(parsed, videoDurationSec, fetcher) {
         _artistOverlap(cand.artist, song.artist) * 0.25;
       // 歌名完全一致（归一化后）时奖励：UP 主名不符不应否决精确曲名命中
       if (sim >= 1 && score < 0.8) score += 0.1;
-      // 同分微弱领先时优先 QQ（官方曲库覆盖更全，网易云翻唱/_live 版本多）
-      const effScore = score + (song.source === 'qq' ? 0.02 : 0);
+      // 翻唱/伴奏/营销版降权；同分微弱领先时优先 QQ（官方曲库覆盖更全）
+      const effScore = score - _derivedPenalty(song) + (song.source === 'qq' ? 0.02 : 0);
       if (!best || effScore > best.score) {
         best = {
           title: song.name,

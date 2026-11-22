@@ -142,12 +142,6 @@ img { display: block; }
 .nav-btn:hover { color: var(--text); background: var(--surface-2); }
 .nav-btn:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 .nav-btn.active { color: #C7D7FE; background: var(--accent-weak); }
-.nav-btn.active::before {
-  content: ""; position: absolute; left: -10px; top: 50%;
-  width: 3px; height: 18px; transform: translateY(-50%);
-  border-radius: 0 3px 3px 0;
-  background: var(--gradient-accent);
-}
 
 /* ================= 主列 ================= */
 #main-col {
@@ -426,6 +420,14 @@ img { display: block; }
 #transport { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--s2); }
 #controls { display: flex; align-items: center; justify-content: center; gap: var(--s2); }
 #progress-zone { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
+/* 拖动中：整行高亮，时间文本变亮，给即时反馈 */
+#progress-zone.dragging #time-cur,
+#progress-zone.dragging #time-total { color: var(--text); }
+#progress-zone.dragging #progress::-webkit-slider-thumb {
+  transform: scale(1.25);
+  box-shadow: 0 0 0 6px rgba(59, 130, 246, 0.3), var(--shadow-2);
+}
+#progress-zone.dragging #progress::-webkit-slider-runnable-track { filter: brightness(1.2); }
 .time {
   font-size: 11px; color: var(--text-3);
   font-variant-numeric: tabular-nums; flex: none;
@@ -439,16 +441,25 @@ img { display: block; }
 #player-actions { display: flex; align-items: center; gap: var(--s3); flex: none; }
 .volume-wrap { display: flex; align-items: center; gap: var(--s2); }
 
-/* ---- range 控件统一 ---- */
+/* ---- range 控件统一 ----
+   坑：input 自身高度必须 ≥ 滑块直径，否则 thumb 会被 input 盒裁切
+   （表现为"半个圆点吊在轨道上"）。轨道由 runnable-track 画，thumb 用负 margin 居中。 */
 input[type="range"] {
   -webkit-appearance: none; appearance: none;
+  height: 18px;                     /* 容纳 12px 滑块 + 余量 */
+  padding: 0; margin: 0;
+  background: transparent;
+  cursor: pointer; outline: none;
+}
+input[type="range"]::-webkit-slider-runnable-track {
   height: 4px; border-radius: var(--r-pill);
   background: var(--surface-3);
-  cursor: pointer; outline: none;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 12px; height: 12px; border-radius: 50%;
+  width: 12px; height: 12px;
+  margin-top: -4px;                 /* (轨道 4 − 滑块 12) / 2，垂直居中 */
+  border-radius: 50%;
   background: #fff;
   border: none;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28), var(--shadow-1);
@@ -456,14 +467,15 @@ input[type="range"]::-webkit-slider-thumb {
 }
 input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.12); }
 input[type="range"]:active::-webkit-slider-thumb { box-shadow: 0 0 0 5px rgba(59, 130, 246, 0.3); }
+input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px var(--accent-weak); }
+
 #progress { flex: 1; min-width: 80px; }
 #progress::-webkit-slider-runnable-track {
-  height: 4px; border-radius: var(--r-pill);
   background: linear-gradient(to right, var(--accent), var(--accent-2));
   opacity: 0.9;
 }
 #volume { width: 84px; }
-#volume::-webkit-slider-runnable-track { height: 4px; border-radius: var(--r-pill); background: var(--surface-3); }
+#volume::-webkit-slider-runnable-track { background: var(--surface-3); }
 
 /* ================= Toast ================= */
 #toast {

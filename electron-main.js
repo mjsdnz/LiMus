@@ -46,6 +46,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1060,
     height: 700,
+    minWidth: 900,
+    minHeight: 600,
     title: 'LiMus',
     backgroundColor: '#0d0d10',
     webPreferences: {
@@ -124,6 +126,8 @@ ipcMain.handle('bili-request', async (_e, { name, params }) => {
 // ---------------------------------------------------------------------------
 const MINI_PRELOAD = path.join(__dirname, 'electron-preload.js'); // 与主窗口共用 preload（含 biliGuest 桥）
 
+// 注入到 B 站视频页的「收听」按钮：样式与 LiMus 主界面同一套设计语言
+// （深色卡片 + accent 渐变 + 14px 圆角 + 柔和阴影 + 内联 SVG 图标）
 const INJECT_JS = `
 (() => {
   const BV_RE = /video\\/(BV[\\w]+)/;
@@ -132,21 +136,43 @@ const INJECT_JS = `
   if (old) old.remove(); // 幂等：先移除旧按钮
   if (!m) return;
   const bvid = m[1];
+
+  const css = document.createElement('style');
+  css.id = 'bm-listen-style';
+  css.textContent = \`
+    #bm-listen-btn {
+      position: fixed; top: 76px; right: 20px; z-index: 999999;
+      display: inline-flex; align-items: center; gap: 8px;
+      height: 38px; padding: 0 16px;
+      border: 1px solid rgba(99,102,241,.45); border-radius: 14px;
+      background: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
+      color: #fff; font: 500 13px/1 "Inter","Segoe UI","Microsoft YaHei",sans-serif;
+      letter-spacing: .2px; cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06) inset;
+      transition: transform .14s cubic-bezier(.2,.8,.2,1), filter .14s ease;
+    }
+    #bm-listen-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+    #bm-listen-btn:active { transform: translateY(0) scale(.98); }
+    #bm-listen-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
+      stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+  \`;
+  document.head.appendChild(css);
+
+  const icon = '<svg viewBox="0 0 24 24"><path d="M4 14v4m4-9v9m4-14v14m4-8v8m4-4v4"/></svg>';
   const btn = document.createElement('button');
   btn.id = 'bm-listen-btn';
-  btn.textContent = '♪ 收听此视频';
-  Object.assign(btn.style, {
-    position: 'fixed', top: '72px', right: '16px', zIndex: 999999,
-    padding: '10px 18px', borderRadius: '12px', border: 'none',
-    background: '#fb7299', color: '#fff', fontSize: '14px',
-    fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 4px 12px rgba(0,0,0,.35)'
-  });
+  btn.innerHTML = icon + '<span>收听此视频</span>';
+  document.body.appendChild(btn);
   btn.addEventListener('click', () => {
     if (window.biliGuest) window.biliGuest.pick(bvid);
-    btn.textContent = '✓ 已加入播放列表';
-    setTimeout(() => { btn.textContent = '♪ 收听此视频'; }, 1500);
+    const label = btn.querySelector('span');
+    if (label) label.textContent = '已加入播放列表';
+    btn.style.filter = 'brightness(.85)';
+    setTimeout(() => {
+      if (label) label.textContent = '收听此视频';
+      btn.style.filter = '';
+    }, 1500);
   });
-  document.body.appendChild(btn);
 })();
 `;
 

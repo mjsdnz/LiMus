@@ -128,6 +128,17 @@ async function _throttle() {
 
 // ── 业务接口 ────────────────────────────────────────────────
 
+/** HTML 实体解码：B 站搜索/详情接口的标题里带 &quot; &#39; &amp; 等 */
+function _decodeEntities(s) {
+  return String(s || '')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
+}
+
 /** 搜索视频。返回规整后的列表 */
 async function search(keyword, page = 1) {
   await _throttle();
@@ -137,8 +148,8 @@ async function search(keyword, page = 1) {
   return items.map(r => ({
     bvid: r.bvid,
     cid: r.cid || null,
-    title: String(r.title || '').replace(/<[^>]+>/g, ''),   // 搜索结果带 <em class=keyword> 高亮
-    upName: r.author || '',
+    title: _decodeEntities(String(r.title || '').replace(/<[^>]+>/g, '')),   // 去 <em> 高亮 + 解实体
+    upName: _decodeEntities(r.author || ''),
     durationSec: _parseDur(r.duration),                      // 搜索接口返回 "4:59" 字符串
     pic: _fixPic(r.pic),
     tid: r.tid || 0,

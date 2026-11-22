@@ -17,7 +17,7 @@ const NOISE_TAG_RE = /[\[【〔]\s*(?:4K|8K|1080[Pp]|720[Pp]|60fps|高清|超清
 const NOISE_LOOSE_RE = /(?:^|[\s|丨·])[[(]?\s*(?:4K|8K|1080P|720P|60fps|Hi-?Res|无损音质)\s*[\])]?(?=[\s|丨·]|$)/g;
 const BRACKET_RE = /[\[【〔]([^\]】〕]{1,30})[\]】〕]/g;
 const BOOK_RE = /[《「『""]\s*([^《》「」『』""]{1,60}?)\s*[》」』""]/;
-const SEP_SPLIT_RE = /\s*[|丨/／\\]\s*|\s+-\s+|－|—|–/;
+const SEP_SPLIT_RE = /\s*[|丨｜/／\\:：]\s*|\s+-\s+|－|—|–/;
 const FEAT_RE = /\s*(?:feat\.?|ft\.?|featuring)\s+([^,，（(]+)/i;
 const COVER_RE = /\s*(?:cover[:：]?|翻唱自?)\s*([^,，|丨]+)(?:\s*(?:原?唱|original)?)?/i;
 const BY_RE = /(?:^|\s)[~～-]?\s*by[:：]?\s*([^,，|丨]+)/i;
@@ -53,12 +53,11 @@ export function parseTitle(title, upName = '') {
   else if (cover) artistHint = cover[1].trim();
   else if (by) artistHint = by[1].trim();
 
-  // 3) 书名号引用 —— 最高置信
+  // 3) 书名号引用 —— 最高置信。书名号本身已确定哪边是歌名，
+  //    剩余的短片段（如「《晴天》- 周杰伦」里的 周杰伦）就是歌手提示
   const book = work.match(BOOK_RE);
-  if (book && book[1]) {
-    candidates.push({ title: book[1].trim(), artist: artistHint || upName || undefined });
-    confidence = 'high';
-  }
+  const bookTitle = book && book[1] ? book[1].trim() : '';
+  if (bookTitle) confidence = 'high';
 
   // 4) 分隔符切分
   const segments = work
@@ -67,8 +66,23 @@ export function parseTitle(title, upName = '') {
     .replace(BY_RE, ' ')
     .replace(BOOK_RE, ' $1 ')           // 书名号内容展开成普通片段（保留为候选）
     .split(SEP_SPLIT_RE)
-    .map(s => s.replace(/\s+/g, ' ').trim())
+    .map(s => s.replace(/^[\s|｜:：\-–—]+|[\s|｜:：\-–—]+$/g, '').replace(/\s+/g, ' ').trim())
     .filter(s => s.length >= 2 && !/^[\d:.]+$/.test(s));   // 排除纯数字/时间残片
+
+  if (bookTitle) {
+    // 书名号定歌名：从其余片段里挑一个"像歌手"的。
+    // 片段可能带着尾巴（如 "周杰伦 -‘故事的小黄花’"），先截出开头的名字部分。
+    const artistFromSeg = segments
+      .map(s => {
+        const m = s.match(/^([\p{Script=Han}A-Za-z0-9&]+(?:\s+[\p{Script=Han}A-Za-z0-9&]+){0,2})/u);
+        return m ? m[1].trim() : '';
+      })
+      .find(a => a && !a.includes(bookTitle) && a.length <= 10 && !/[-–—'"“”·・]/.test(a));
+    candidates.unshift({
+      title: bookTitle,
+      artist: artistHint || artistFromSeg || upName || undefined,
+    });
+  }
 
   if (segments.length >= 2) {
     // 双解：A-B → (A,歌手=显式署名/B)+A 与 (B,歌手=A) 都给候选，交给匹配阶段裁决
@@ -96,6 +110,17 @@ export function parseTitle(title, upName = '') {
   return {
     title: finalCands[0]?.title || work,
     artists: [...new Set([artistHint, upName].filter(Boolean))],
+    // 显式歌手（不含 UP 主名兜底）：只取"首选候选"的歌手 + 显式署名，
+    // 且必须是像人名/组合名的短片段（长度 ≤10、无连字符/引号/前导标点）。
+    // 取所有候选的 artist 会把 "晴天"(来自交叉候选) 和标题碎片混进来。
+    explicitArtists: [...new Set(
+      [artistHint, finalCands[0]?.artist]
+        .filter(a => a
+          && a !== upName
+          && a.length <= 10
+          && !/[-–—'"“”·・]/.test(a)
+          && !/^[|｜:：\s]/.test(a))
+    )],
     confidence,
     rawTitle,
     candidates: finalCands,

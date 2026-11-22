@@ -107,6 +107,12 @@ function switchView(name) {
   // 切页回到顶部（否则沿用上一页滚动位置，标题被顶栏裁掉）
   const c = $('content');
   if (c) c.scrollTop = 0;
+  // 可视化只在「搜索 / 播放列表」视图有意义；设置、收藏夹自动收起，避免一直占高度
+  if (state.vizOn && name !== 'search' && name !== 'playlist') {
+    state.vizOn = false;
+    $('viz-area').classList.remove('expanded');
+    if (state.visualizer) state.visualizer.stop();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -123,8 +129,8 @@ function makeTrackFromSearch(r) {
     title: parsed.title,
     artists: parsed.artists,
     upName,
-    // 展示用"歌手"：解析出的歌手优先，否则 UP 主名
-    artistText: parsed.artists.find(a => a !== upName) || upName || '未知UP主',
+    // 展示用"歌手"：标题里显式写明的歌手 > UP 主名；匹配成功后会被音乐平台 artist 覆盖
+    artistText: parsed.explicitArtists[0] || upName || '未知UP主',
     confidence: parsed.confidence, // high | low | raw
     coverBili: r.pic || r.cover || '',
     coverNet: null,
@@ -215,6 +221,33 @@ async function startTrack(track) {
 }
 
 /** 歌词加载优先级：auto=网络(netLyric)优先，失败用CC字幕；cc/net 按配置锁定 */
+// 版权/制作信息行（音乐平台歌词开头常见）：显示成歌词很难看，统一剔除
+// 版权/制作信息行（音乐平台歌词开头常见）：显示成歌词很难看，统一剔除。
+// 两段判定：
+//   1) 行首是 credits 关键词（词:曲:作词:作词 : 等）
+//   2) 关键词后面紧跟短修饰词 + 冒号（覆盖「合声编写：」「录音助理：」这类变体）
+const CREDIT_HEAD_RE = /^(作词|作曲|编曲|制作|监制|混音|母带|录音|和声|合声|演唱|原唱|出品|发行|策划|统筹|吉他|贝斯|鼓|键盘|弦乐|音乐总监|出品人|版权|本歌曲|未经许可|专辑|isrc|op|sp|词|曲)\s*[:：]/i;
+const CREDIT_ANY_RE = /(作词|作曲|编曲|制作人|监制|混音|母带|录音|和声|合声|演唱|原唱|出品人|出品|发行|策划|统筹|吉他|贝斯|鼓手|键盘|弦乐|音乐总监|版权|isrc|op\/sp)[^\s:：]{0,6}\s*[:：]/i;
+
+function sanitizeLrc(lrc, track) {
+  if (!lrc || typeof lrc !== 'string') return lrc;
+  const title = (track?.title || '').trim();
+  const artist = (track?.artistText || '').trim();
+  return lrc.split('\n').filter((line) => {
+    const m = line.match(/^\[(\d{1,2}):(\d{1,2})(?:[.:](\d{1,3}))?\]\s*(.*)$/);
+    if (!m) return true;                    // 非时间行（[ti:] 等元数据）保留
+    const text = (m[4] || '').trim();
+    const sec = Number(m[1]) * 60 + Number(m[2]);
+    if (!text) return false;                // 空歌词行
+    if (/^[\d:.]+$/.test(text)) return false; // 纯时间戳/数字行
+    if (CREDIT_HEAD_RE.test(text)) return false;
+    if (CREDIT_ANY_RE.test(text)) return false;
+    // 开头 8 秒内重复"歌名 - 歌手"的标题行（平台歌词常见），也去掉
+    if (sec <= 8 && title && text.includes(title) && (!artist || text.includes(artist))) return false;
+    return true;
+  }).join('\n');
+}
+
 async function loadLyricsFor(track, token) {
   const src = config.lyricSource || 'auto';
 
@@ -242,7 +275,7 @@ async function loadLyricsFor(track, token) {
   else lrc = (await tryNet()) || (await tryCC()); // auto
 
   if (token !== state.matchToken) return;
-  if (state.lyricEngine) state.lyricEngine.setLyrics(lrc || '');
+  if (state.lyricEngine) state.lyricEngine.setLyrics(sanitizeLrc(lrc, track) || '');
   if (!lrc) $('lyrics-current').textContent = '— 暂无歌词 —';
 }
 
@@ -251,10 +284,19 @@ function setupLyrics() {
   $('lyrics-current').textContent = '— 暂无歌词 —';
   $('lyrics-next').textContent = '';
   clearInterval(state.lyricTimer);
-  // 每 200ms 刷新当前行
+  // 每 200ms 刷新当前行（无歌词时保留占位文案，不要把 "— 暂无歌词 —" 刷成空串）
   state.lyricTimer = setInterval(() => {
     if (!state.lyricEngine || !source.playing) return;
+    const lines = state.lyricEngine.lyrics;
+    if (!lines || !lines.length) return;
     const t = source.currentTime;
+    const idx = state.lyricEngine.getCurrentLyric(t);
+    if (idx < 0) {
+      // 前奏阶段：还没有歌词行，把第一行作为"即将演唱"预告
+      $('lyrics-current').textContent = '♪';
+      $('lyrics-next').textContent = lines[0].text || '';
+      return;
+    }
     const cur = state.lyricEngine.getDisplayLines(t);
     if (cur) {
       $('lyrics-current').textContent = cur.current || '';
@@ -280,13 +322,22 @@ function updateProgress() {
   if (!seeking && dur) $('progress').value = Math.round((cur / dur) * 1000);
 }
 
-// 进度条拖动：拖动中暂停同步，松手 seek
+// 进度条拖动：拖动中实时反馈（时间文本 + 轨道高亮），松手 seek
 let seeking = false;
-$('progress').addEventListener('input', () => { seeking = true; });
+$('progress').addEventListener('input', () => {
+  seeking = true;
+  const dur = source.duration;
+  if (dur) {
+    const target = (Number($('progress').value) / 1000) * dur;
+    $('time-cur').textContent = fmtTime(target);
+    $('progress-zone').classList.add('dragging');
+  }
+});
 $('progress').addEventListener('change', () => {
   const dur = source.duration;
   if (dur) source.seek((Number($('progress').value) / 1000) * dur);
   seeking = false;
+  $('progress-zone').classList.remove('dragging');
 });
 
 // 播放/暂停图标切换（SVG sprite）
@@ -536,7 +587,7 @@ $('cfg-save').addEventListener('click', async () => {
     lyricSource: $('cfg-lyric').value,
   });
   updateLoginBadge();
-  toast(config.sessdata ? '设置已保存，已登录' : '设置已保存');
+  toast(config.sessdata ? '已保存并登录 · 音质/歌词源在下一首生效' : '设置已保存 · 音质/歌词源在下一首生效');
 });
 
 /** 设置页右上角登录态徽标 */
@@ -569,3 +620,14 @@ $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
   switchView('search');
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
 })();
+
+// 调试钩子（仅 localStorage 显式开启）：localStorage.setItem('limus-debug','1') 后刷新
+if (localStorage.getItem('limus-debug') === '1') {
+  window.__limus = {
+    state,
+    source,
+    getConfig: () => config,
+    lyricLines: () => (state.lyricEngine && state.lyricEngine.lyrics ? state.lyricEngine.lyrics.length : -1),
+    lyricHead: () => (state.lyricEngine && state.lyricEngine.lyrics ? state.lyricEngine.lyrics.slice(0, 3) : []),
+  };
+}
