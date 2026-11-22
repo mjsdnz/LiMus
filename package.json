@@ -1,7 +1,7 @@
 {
   "name": "bili-music",
   "productName": "BiliMusic",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "浮音 BiliMusic — 基于 B 站视频音源的桌面音乐播放器",
   "author": "mjsdnz",
   "main": "electron-main.js",
