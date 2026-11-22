@@ -55,16 +55,17 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
-    // 两条"固定表面线"贴着画布上下边缘：上块直接从顶边凹下去，下块直接从底边凸起来
-    const topPlane = 0;
+    // 上块：固定面线在 2/3 高度；动态边**向上**走（与下块同向）
+    // 下块：固定面线贴底边，动态边向上走
+    const topPlane = h * (2 / 3);
     const botPlane = h;
-    const depthAmp = h * 0.26;     // 凹的深度（从顶边往下挖）
-    const raiseAmp = h * 0.26;     // 凸的高度（从底边往上顶）
+    const depthAmp = h * 0.26;     // 上块凹边的活动范围
+    const raiseAmp = h * 0.26;     // 下块凸边的活动范围
 
     const carve = [], bulge = [];
     for (let x = 0; x <= w; x += step) {
-      // 上层：正序 → 左边深
-      carve.push({ x, y: topPlane + fieldAt(x, w, S.levels, false) * depthAmp });
+      // 上层：正序 → 左边高；动态边向上（与下块同向）
+      carve.push({ x, y: topPlane - fieldAt(x, w, S.levels, false) * depthAmp });
       // 下层：反序 → 右边高
       bulge.push({ x, y: botPlane - fieldAt(x, w, S.levels, true) * raiseAmp });
     }
@@ -72,50 +73,41 @@ export default {
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // ================= ① 上层：凹槽 =================
-    // 顶边固定在上表面（直），底边随深度起伏
-    ctx.beginPath();
-    ctx.moveTo(0, topPlane);
-    ctx.lineTo(w, topPlane);
-    for (let i = carve.length - 1; i >= 0; i--) ctx.lineTo(carve[i].x, carve[i].y);
-    ctx.closePath();
+    // ================= ① 上层：凹槽（底边固定，顶边向上动）=================
+    const carvePath = () => {
+      ctx.beginPath();
+      smoothPath(ctx, carve);
+      ctx.lineTo(w, topPlane);
+      ctx.lineTo(0, topPlane);
+      ctx.closePath();
+    };
+    carvePath();
 
     ctx.fillStyle = '#D4D9E2';                 // 挖进去的底色（比表面深一档）
     ctx.fill();
 
-    // 内侧 accent 淡染（越深越明显）
+    // 内侧 accent 淡染（越靠上越深）
     ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(0, topPlane);
-    ctx.lineTo(w, topPlane);
-    for (let i = carve.length - 1; i >= 0; i--) ctx.lineTo(carve[i].x, carve[i].y);
-    ctx.closePath();
+    carvePath();
     ctx.clip();
-    const gT = ctx.createLinearGradient(0, topPlane, 0, topPlane + depthAmp);
-    gT.addColorStop(0, rgba(NEU.accent, 0.10));
-    gT.addColorStop(1, rgba(NEU.accent, 0.24));
+    const gT = ctx.createLinearGradient(0, topPlane - depthAmp, 0, topPlane);
+    gT.addColorStop(0, rgba(NEU.accent, 0.22));
+    gT.addColorStop(1, rgba(NEU.accent, 0.08));
     ctx.fillStyle = gT;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    // 上口：槽内顶部的暗渐变（贴边，不再画一条横贯的线）
-    ctx.save();
+    // 顶边：随起伏的暗边（凹槽天花板在影子里）
+    ctx.beginPath();
+    smoothPath(ctx, carve);
+    ctx.strokeStyle = 'rgba(140, 146, 160, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 底边：固定亮线（凹槽地面受光）
     ctx.beginPath();
     ctx.moveTo(0, topPlane);
     ctx.lineTo(w, topPlane);
-    for (let i = carve.length - 1; i >= 0; i--) ctx.lineTo(carve[i].x, carve[i].y);
-    ctx.closePath();
-    ctx.clip();
-    const gt0 = ctx.createLinearGradient(0, 0, 0, depthAmp);
-    gt0.addColorStop(0, 'rgba(140, 146, 160, 0.35)');
-    gt0.addColorStop(1, 'rgba(140, 146, 160, 0)');
-    ctx.fillStyle = gt0;
-    ctx.fillRect(0, 0, w, depthAmp);
-    ctx.restore();
-
-    // 底：随起伏的亮边（下底受光）
-    ctx.beginPath();
-    smoothPath(ctx, carve);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.stroke();
