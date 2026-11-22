@@ -1,16 +1,12 @@
 /**
- * viz-plugins/circular.js — 环形辐射频谱（楔形柱）
+ * viz-plugins/circular.js — 环形频谱（重设计）
  *
- * 扁平语言：以画布中心为圆心的楔形（wedge）频谱柱，颜色按角度取主题三色环。
- * 修复点（对比旧实现）：
- *   1. 旧版细线径向柱在宽画布上覆盖率极低（实测 1.9%~3.1%）、且半径上限
- *      min(w,h)*0.53 会超出 h/2 被裁（bbox 宽高比 0.75）。
- *   2. 现在统一：R = min(w,h)/2 - 6，正圆、完整落在画布内；内圈 32%，
- *      柱为楔形（角度占槽宽 82%），视觉比重更大、也更"有质感"。
- *   3. 颜色从彩虹 hsl 改为主题三色环（蓝→紫→粉→蓝），与其它插件统一。
+ * 设计：从内圈向外辐射的**圆头径向柱**（lineCap: round，比楔形更"现代音频仪"），
+ * 颜色按角度在 blurple→mint→coral 之间过渡；内圈一条细环 + 中心柔光圆盘。
+ * 半径上限严格落在画布内，保证正圆。
  */
 
-import { paletteAt, rgba, rmsAlpha } from './theme.js';
+import { PALETTE, hex, rgba, paletteAt, rmsAlpha } from './theme.js';
 
 export default {
   name: 'circular',
@@ -20,62 +16,72 @@ export default {
     const { bars, rms, mode } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
-    const smoothValues = opts.smoothValues;
-    const lerp = opts.lerp;
+    const { smoothValues, lerp } = opts;
 
-    for (let i = 0; i < n; i++) {
-      smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.25);
-    }
-
+    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.22);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
     const cx = w / 2;
     const cy = h / 2;
-    const R = Math.max(8, Math.min(w, h) / 2 - 6);   // 正圆，留 6px 边距
-    const innerR = R * 0.32;
-    const maxLen = R - innerR;
+    const R = Math.max(10, Math.min(w, h) / 2 - 16);   // 正圆，四周留白
+    const innerR = R * 0.42;
     const slot = (Math.PI * 2) / n;
-    const gapA = slot * 0.18;                        // 柱间角度间隙
-    const half = (slot - gapA) / 2;
+    const barWidth = Math.max(3, Math.min(14, slot * innerR * 0.55));
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.shadowBlur = 0;
 
+    // ── 中心柔光盘 ──
+    const disc = ctx.createRadialGradient(cx, cy, 0, cx, cy, innerR * 0.95);
+    disc.addColorStop(0, rgba(PALETTE.blue, 0.16));
+    disc.addColorStop(1, rgba(PALETTE.blue, 0));
+    ctx.fillStyle = disc;
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+
+    // ── 内圈细环 ──
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(120, 128, 145, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // ── 径向圆头柱 ──
+    ctx.lineCap = 'round';
+    ctx.lineWidth = barWidth;
     for (let i = 0; i < n; i++) {
+      const ang = i * slot - Math.PI / 2;
       const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const len = Math.max(R * 0.045, v * maxLen);   // 空数据保留一小段，避免"断环"
-      const mid = i * slot - Math.PI / 2;
-      const a0 = mid - half;
-      const a1 = mid + half;
-      const r0 = innerR;
-      const r1 = innerR + len;
+      const len = Math.max(barWidth / 2, v * (R - innerR));
+      const x1 = cx + Math.cos(ang) * innerR;
+      const y1 = cy + Math.sin(ang) * innerR;
+      const x2 = cx + Math.cos(ang) * (innerR + len);
+      const y2 = cy + Math.sin(ang) * (innerR + len);
+
+      // 颜色按角度（0..1 环）取主题三色
+      const c = paletteAt(i / n);
+      const g = ctx.createLinearGradient(x1, y1, x2, y2);
+      g.addColorStop(0, rgba(c, 0.55));
+      g.addColorStop(1, rgba(c, 1));
+      ctx.strokeStyle = g;
+
+      // 轻微发光：浅色底上让柱体"浮"起来
+      ctx.shadowColor = rgba(c, 0.35);
+      ctx.shadowBlur = 8;
 
       ctx.beginPath();
-      ctx.arc(cx, cy, r0, a0, a1, false);
-      ctx.lineTo(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1);
-      ctx.arc(cx, cy, r1, a1, a0, true);
-      ctx.closePath();
-
-      // 由内向外稍暗 → 外缘更亮，形成轻微立体感（扁平体系里唯一的高光）
-      const g = ctx.createRadialGradient
-        ? (() => { const gg = ctx.createRadialGradient(cx, cy, r0, cx, cy, r1); return gg; })()
-        : null;
-      if (g) {
-        g.addColorStop(0, rgba(paletteAt(i / n), 0.55));
-        g.addColorStop(1, rgba(paletteAt(i / n), 1));
-        ctx.fillStyle = g;
-      } else {
-        ctx.fillStyle = rgba(paletteAt(i / n), 0.85);
-      }
-      ctx.fill();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
     }
+    ctx.shadowBlur = 0;
 
-    // 内圈细环（视觉锚点）
-    ctx.strokeStyle = rgba(paletteAt(0.4), 0.18);
-    ctx.lineWidth = 1;
+    // ── 外圈装饰弧（随 rms 明暗变化）──
     ctx.beginPath();
-    ctx.arc(cx, cy, innerR - 3, 0, Math.PI * 2);
+    ctx.arc(cx, cy, R + barWidth, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (0.25 + 0.6 * (rms || 0)));
+    ctx.strokeStyle = rgba(PALETTE.purple, 0.35);
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.restore();

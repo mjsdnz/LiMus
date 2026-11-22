@@ -757,3 +757,117 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: inset 2px 2px 4px
     radial-gradient(50% 40% at 80% 100%, rgba(78, 205, 196, 0.10), transparent 70%),
     var(--base);
 }
+
+/* ==========================================================================
+   动效层：让所有"动态的东西"更灵动
+   --------------------------------------------------------------------------
+   统一用两档曲线：spring（弹性，用于缩放/浮起）与 ease（平滑，用于淡入/位移）。
+   原则：hover 位移不超过 2px，缩放不超过 6%，避免界面"抖"。
+   ========================================================================== */
+:root {
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --spring-soft: cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+/* 按钮：浮起 + 按下回弹 */
+.btn, .icon-btn, .win-btn, .row-play, .row-fav, .btn-find, .fav-tab, .crumb-back {
+  transition: box-shadow var(--t-fast) var(--ease),
+              color var(--t-fast) var(--ease),
+              background var(--t-fast) var(--ease),
+              transform var(--t-fast) var(--spring);
+}
+.btn:hover, .icon-btn:hover, .win-btn:hover, .btn-find:hover, .crumb-back:hover {
+  transform: translateY(-1px);
+}
+.btn:active, .icon-btn:active, .win-btn:active, .btn-find:active, .crumb-back:active, .fav-tab:active {
+  transform: scale(0.97);
+}
+.row-play:hover, .row-fav:hover { transform: scale(1.08); }
+
+/* 导航：图标弹一下，文字随之上浮 */
+.rail-btn .icon { transition: transform var(--t-mid) var(--spring); }
+.rail-btn:hover .icon { transform: translateY(-2px) scale(1.06); }
+.rail-btn:active .icon { transform: scale(0.94); }
+.rail-btn span { transition: color var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+.rail-btn:hover span { transform: translateY(-1px); }
+
+/* 列表行：hover 轻浮起，封面微放大 */
+.result-row, .song-row {
+  transition: box-shadow var(--t-fast) var(--ease),
+              background var(--t-fast) var(--ease),
+              transform var(--t-fast) var(--spring);
+}
+.result-row:hover, .song-row:hover { transform: translateY(-1px); }
+.result-cover, .song-cover { transition: transform var(--t-mid) var(--spring); }
+.result-row:hover .result-cover, .song-row:hover .song-cover { transform: scale(1.04); }
+.result-row:active, .song-row:active { transform: scale(0.995); }
+
+/* 卡片：hover 抬起一点（可点击区域才用，静态卡片保持安静） */
+.card { transition: box-shadow var(--t-mid) var(--ease); }
+
+/* 播放键：播放中呼吸光环 */
+.icon-btn-primary { position: relative; }
+.icon-btn-primary.is-playing::after {
+  content: "";
+  position: absolute; inset: -6px;
+  border-radius: 50%;
+  border: 2px solid rgba(109, 93, 252, 0.35);
+  animation: pulse-ring 1.8s var(--ease) infinite;
+  pointer-events: none;
+}
+@keyframes pulse-ring {
+  0%   { transform: scale(0.92); opacity: 0.55; }
+  70%  { transform: scale(1.18); opacity: 0; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+/* 进度滑块：播放时轻微呼吸 */
+input[type="range"]::-webkit-slider-thumb { transition: box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--spring); }
+input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+
+/* 歌词当前行：从略小放大到位（弹一下） */
+.lyric-line.active { animation: lyric-pop 320ms var(--spring-soft); }
+@keyframes lyric-pop {
+  from { transform: scale(0.96); opacity: 0.4; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+/* 视图切换：淡入 + 轻微上浮 */
+@keyframes view-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.view.active { animation: view-in 260ms var(--spring-soft); }
+
+/* 沉浸层：升起用弹性，收起用平滑 */
+#now-layer { transition: transform 380ms var(--spring-soft), visibility 380ms; }
+#now-layer:not(.open) { transition: transform 240ms var(--ease), visibility 240ms; }
+
+/* Toast：弹出感 */
+#toast:not(.hidden) { animation: toast-pop 260ms var(--spring); }
+@keyframes toast-pop { from { transform: translate(-50%, 14px) scale(0.96); opacity: 0; } to { transform: translate(-50%, 0) scale(1); opacity: 1; } }
+
+/* 右键菜单：弹性入场 */
+#context-menu { animation: menu-pop 180ms var(--spring); }
+@keyframes menu-pop { from { opacity: 0; transform: scale(0.94) translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* 加载态：三点呼吸 */
+.loading-dots { display: inline-flex; gap: 6px; align-items: center; }
+.loading-dots i {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent);
+  animation: dot-bounce 1.1s var(--ease) infinite;
+}
+.loading-dots i:nth-child(2) { animation-delay: 0.12s; }
+.loading-dots i:nth-child(3) { animation-delay: 0.24s; }
+@keyframes dot-bounce {
+  0%, 100% { transform: translateY(0); opacity: 0.45; }
+  50%      { transform: translateY(-4px); opacity: 1; }
+}
+
+/* 封面：沉浸层里轻微"呼吸"（3% 幅度，很慢） */
+#np-cover { animation: cover-breathe 9s ease-in-out infinite; }
+@keyframes cover-breathe {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-4px) scale(1.008); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #np-cover, .icon-btn-primary.is-playing::after { animation: none; }
+}

@@ -1,76 +1,70 @@
 /**
- * viz-plugins/mirror.js — 镜像柱状图（水上倒影）
+ * viz-plugins/mirror.js — 镜像对称频谱（重设计）
  *
- * 扁平语言：以中线为轴的上下对称柱 + 倒影半透明，无阴影。
- * 修复点（对比旧实现）：
- *   1. 旧版下半段只画 0.7 倍 → 不是真镜像（实测内容中心偏上 13px）。
- *      现在上下等长，下半段透明度 0.42 做"倒影"。
- *   2. 四角圆角、左右留白 6px，避免贴边。
- *   3. 柱高上限按 h/2 的可用空间计算，不越界。
+ * 设计：以水平中线为轴上下对称的胶囊柱，上半 blurple→mint、下半 mint→coral，
+ * 中线一条极淡的分隔线。对称带来"仪器感"，也是音乐可视化最常见的形态之一。
  */
 
-import { themeGradient, pathBar, rgba, paletteAt, rmsAlpha } from './theme.js';
+import { PALETTE, hex, rgba, rmsAlpha } from './theme.js';
 
 export default {
   name: 'mirror',
-  description: '镜像柱状图',
+  description: '镜像对称',
 
   render(ctx, w, h, data, opts) {
     const { bars, rms, mode } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
-    const smoothValues = opts.smoothValues;
-    const lerp = opts.lerp;
+    const { smoothValues, lerp } = opts;
 
-    for (let i = 0; i < n; i++) {
-      smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.25);
-    }
-
+    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.22);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 6, padY = 8;
+    const padX = 12;
     const usableW = w - padX * 2;
-    const maxBarH = h / 2 - padY;
-    const gap = usableW / n >= 12 ? 3 : 2;
-    const barW = Math.max(1, (usableW - gap * (n - 1)) / n);
-    const radius = Math.min(3, barW / 2);
-    const midY = h / 2;
+    const mid = h / 2;
+    const maxH = h / 2 - 14;
 
-    const gradUp = themeGradient(ctx, midY - maxBarH, midY);
-    const gradDown = themeGradient(ctx, midY + maxBarH, midY);
+    const gap = Math.max(2, usableW / n * 0.38);
+    const barW = Math.max(2, Math.min(16, usableW / n - gap));
+    const step = barW + gap;
+    const r = barW / 2;
+
+    const upGrad = ctx.createLinearGradient(0, mid, 0, mid - maxH);
+    upGrad.addColorStop(0, hex(PALETTE.purple));
+    upGrad.addColorStop(1, hex(PALETTE.blue));
+    const downGrad = ctx.createLinearGradient(0, mid, 0, mid + maxH);
+    downGrad.addColorStop(0, hex(PALETTE.purple));
+    downGrad.addColorStop(1, hex(PALETTE.pink));
 
     ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.shadowColor = rgba(PALETTE.blue, 0.18);
+    ctx.shadowBlur = 6;
+
+    for (let i = 0; i < n; i++) {
+      const v = Math.max(0, Math.min(1, smoothValues[i]));
+      const len = Math.max(4, v * maxH);
+      const x = padX + i * step;
+
+      ctx.fillStyle = upGrad;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, mid - len, barW, len, r) : ctx.rect(x, mid - len, barW, len);
+      ctx.fill();
+
+      ctx.fillStyle = downGrad;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(x, mid + 1, barW, len, r) : ctx.rect(x, mid + 1, barW, len);
+      ctx.fill();
+    }
     ctx.shadowBlur = 0;
 
-    // 上半（主）：主题渐变
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = gradUp;
-    for (let i = 0; i < n; i++) {
-      const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const barH = Math.max(3, v * maxBarH);
-      const x = padX + i * (barW + gap);
-      pathBar(ctx, x, midY - barH, barW, barH, radius);
-      ctx.fill();
-    }
-
-    // 下半（倒影）：等长、半透明，颜色按位置取主题色
-    ctx.globalAlpha = alpha * 0.42;
-    for (let i = 0; i < n; i++) {
-      const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const barH = Math.max(3, v * maxBarH);
-      const x = padX + i * (barW + gap);
-      ctx.fillStyle = rgba(paletteAt(i / n), 0.9);
-      pathBar(ctx, x, midY, barW, barH, radius);
-      ctx.fill();
-    }
-
-    // 中线：主题紫弱化
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = rgba(paletteAt(0.4), 0.18);
-    ctx.lineWidth = 1;
+    // 中线
     ctx.beginPath();
-    ctx.moveTo(padX, midY);
-    ctx.lineTo(w - padX, midY);
+    ctx.moveTo(padX, mid + 0.5);
+    ctx.lineTo(w - padX, mid + 0.5);
+    ctx.strokeStyle = 'rgba(120, 128, 145, 0.18)';
+    ctx.lineWidth = 1;
     ctx.stroke();
 
     ctx.restore();

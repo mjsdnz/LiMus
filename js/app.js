@@ -449,6 +449,7 @@ function setPlayBtn(playing) {
   const btn = $('btn-play');
   if (!btn) return;
   btn.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+  btn.classList.toggle('is-playing', !!playing);
   btn.title = playing ? '暂停' : '播放';
   btn.setAttribute('aria-label', playing ? '暂停' : '播放');
 }
@@ -511,7 +512,8 @@ async function doSearch() {
 //   二级：用平台歌曲信息去 B 站找音源
 // ---------------------------------------------------------------------------
 function loadingTip(text) {
-  $('view-search').innerHTML = `<div class="empty-tip">${esc(text)}</div>`;
+  $('view-search').innerHTML = `<div class="empty-tip">${esc(text)}
+    <span class="loading-dots"><i></i><i></i><i></i></span></div>`;
 }
 
 async function searchPlatform(kw) {

@@ -1,75 +1,87 @@
 /**
- * viz-plugins/wave.js — 平滑波形（Siri 风格）
+ * viz-plugins/wave.js — 流动波形（重设计）
  *
- * 扁平语言：一条平滑渐变曲线 + 下方渐隐填充，无阴影。
- * 修复点（对比旧实现）：
- *   1. 旧算法用 quadraticCurveTo(prev, mid) → 曲线不经过峰值点、振幅被吃掉；
- *      改用 Catmull-Rom → 贝塞尔，严格经过每个采样点。
- *   2. 左右留白 8px、底部留白 5px，避免描边被画布裁切（旧版贴边）。
- *   3. 渐变改为沿 X 轴的主题三色，亮度更高（旧版整体偏暗）。
+ * 设计：沿 X 轴的 blurple→mint→coral 渐变描边 + 下方渐隐填充 +
+ * 一条更淡的内侧同形线（制造纵深）+ 轻微外发光。
+ * 曲线仍用 Catmull-Rom 平滑（严格经过采样点）。
  */
 
-import { paletteAt, rgba, rmsAlpha, smoothPath } from './theme.js';
+import { PALETTE, hex, rgba, rmsAlpha, smoothPath } from './theme.js';
 
 export default {
   name: 'wave',
-  description: '平滑波形',
+  description: '流动波形',
 
   render(ctx, w, h, data, opts) {
     const { bars, rms, mode } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
-    const smoothValues = opts.smoothValues;
-    const lerp = opts.lerp;
+    const { smoothValues, lerp } = opts;
 
-    for (let i = 0; i < n; i++) {
-      smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.2);
-    }
-
+    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.18);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 8, padBottom = 5, padTop = 8;
+    const padX = 16, padTop = 24, padBottom = 26;
     const usableW = w - padX * 2;
-    const usableH = h - padBottom - padTop;
-    const baseline = h - padBottom;
+    const usableH = h - padTop - padBottom;
+    const mid = padTop + usableH * 0.5;   // 以中线为基准上下摆动
 
-    // 采样点：严格覆盖 [padX, w-padX]
     const pts = [];
     for (let i = 0; i < n; i++) {
       const x = padX + (i / (n - 1)) * usableW;
       const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const y = baseline - v * usableH;
-      pts.push({ x, y });
+      pts.push({ x, y: mid - v * usableH * 0.5 });
     }
+
+    const xGrad = ctx.createLinearGradient(padX, 0, w - padX, 0);
+    xGrad.addColorStop(0, hex(PALETTE.blue));
+    xGrad.addColorStop(0.5, hex(PALETTE.purple));
+    xGrad.addColorStop(1, hex(PALETTE.pink));
 
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.shadowBlur = 0;
 
-    // ── 填充：曲线 → 底部，垂直渐隐（顶部主题色 → 底部几乎透明）──
+    // ── 填充：曲线与它的镜像之间（对称感，像声波的"呼吸"）──
     ctx.beginPath();
     smoothPath(ctx, pts);
-    ctx.lineTo(pts[pts.length - 1].x, baseline);
-    ctx.lineTo(pts[0].x, baseline);
+    for (let i = pts.length - 1; i >= 0; i--) {
+      ctx.lineTo(pts[i].x, mid + (mid - pts[i].y));
+    }
     ctx.closePath();
-    const fillGrad = ctx.createLinearGradient(0, baseline - usableH, 0, baseline);
-    fillGrad.addColorStop(0, rgba(paletteAt(0.62), 0.55));   // 紫粉
-    fillGrad.addColorStop(0.55, rgba(paletteAt(0.45), 0.28));
-    fillGrad.addColorStop(1, rgba(paletteAt(0.1), 0.04));    // 底部淡出
+    // 填充沿 X 轴取色（与描边同向），透明度压很低，避免整片糊成色块
+    const fillGrad = ctx.createLinearGradient(padX, 0, w - padX, 0);
+    fillGrad.addColorStop(0, rgba(PALETTE.blue, 0.16));
+    fillGrad.addColorStop(0.5, rgba(PALETTE.purple, 0.09));
+    fillGrad.addColorStop(1, rgba(PALETTE.pink, 0.14));
     ctx.fillStyle = fillGrad;
     ctx.fill();
 
-    // ── 描边：沿 X 轴主题三色，3px 圆头 ──
-    const strokeGrad = ctx.createLinearGradient(padX, 0, w - padX, 0);
-    strokeGrad.addColorStop(0, rgba(paletteAt(0), 1));       // 蓝
-    strokeGrad.addColorStop(0.5, rgba(paletteAt(0.5), 1));   // 粉
-    strokeGrad.addColorStop(1, rgba(paletteAt(0), 1));       // 蓝
+    // ── 主线：3px 圆头 + 轻发光 ──
     ctx.beginPath();
     smoothPath(ctx, pts);
-    ctx.strokeStyle = strokeGrad;
+    ctx.strokeStyle = xGrad;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
+    ctx.shadowColor = rgba(PALETTE.blue, 0.35);
+    ctx.shadowBlur = 6;
+    ctx.stroke();
+
+    // ── 内部同形线（缩小到 62%，透明度更低）：制造纵深 ──
+    ctx.shadowBlur = 0;
+    ctx.beginPath();
+    const inner = pts.map((p) => ({ x: p.x, y: mid + (p.y - mid) * 0.62 }));
+    smoothPath(ctx, inner);
+    ctx.strokeStyle = rgba(PALETTE.purple, 0.28);
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // ── 中线：极淡 ──
+    ctx.beginPath();
+    ctx.moveTo(padX, mid);
+    ctx.lineTo(w - padX, mid);
+    ctx.strokeStyle = 'rgba(120, 128, 145, 0.14)';
+    ctx.lineWidth = 1;
     ctx.stroke();
 
     ctx.restore();
