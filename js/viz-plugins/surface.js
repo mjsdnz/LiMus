@@ -15,37 +15,51 @@
 
 import { NEU, rgba, rmsAlpha, smoothPath } from './theme.js';
 
-const S = { levels: [], init: false };
+const S = { levels: [], mean: [], dev: [], init: false };
 
-function fieldAt(x, w, levels) {
+
+/** 高斯核融合频段 → 连续高度场；reverse=true 时左右镜像 */
+function fieldAt(x, w, levels, reverse) {
   const n = levels.length;
   if (!n) return 0;
   const sigma = (w / n) * 1.8;
   let sum = 0, wsum = 0;
   for (let i = 0; i < n; i++) {
-    const c = ((i + 0.5) / n) * w;
+    const c = ((reverse ? (n - 1 - i) : i) + 0.5) / n * w;
     const d = (x - c) / sigma;
     const g = Math.exp(-0.5 * d * d);
     sum += levels[i] * g;
     wsum += g;
   }
-  return wsum ? sum / wsum : 0;
+  if (!wsum) return 0;
+  let v = sum / wsum;
+  // 边缘补偿：画布两端只有一侧频段可贡献，补一点邻域，避免两端成平线
+  if (x < sigma || x > w - sigma) {
+    const k = Math.min(1, Math.min(x, w - x) / sigma);
+    const edge = levels[x < sigma ? 0 : n - 1];
+    v = v * (0.65 + 0.35 * k) + edge * 0.35 * (1 - k);
+  }
+  return v;
 }
 
-/** 反序高斯场：低频在右、高频在左（与 fieldAt 左右镜像） */
-function fieldAtRev(x, w, levels) {
-  const n = levels.length;
-  if (!n) return 0;
-  const sigma = (w / n) * 1.8;
-  let sum = 0, wsum = 0;
-  for (let i = 0; i < n; i++) {
-    const c = ((n - 1 - i) + 0.5) / n * w;
-    const d = (x - c) / sigma;
-    const g = Math.exp(-0.5 * d * d);
-    sum += levels[i] * g;
-    wsum += g;
-  }
-  return wsum ? sum / wsum : 0;
+function fieldAtRev(x, w, levels) { return fieldAt(x, w, levels, true); }
+
+/**
+ * 每段做「高通 + 对比拉伸」：
+ *   减去该段的慢均值，再按该段自身的波动幅度归一化到 0..1，
+ *   于是无论这个频段本来多安静（超低频/超高频），只要有一点起伏就会显示出来。
+ * 这是解决"两端不动"的关键——单纯按峰值归一化只放大音量，不放大变化。
+ */
+function spectral(raw, i) {
+  const mean = S.mean[i] ?? raw;
+  const dev = S.dev[i] ?? 0.05;
+  S.mean[i] = mean + (raw - mean) * 0.02;
+  S.dev[i] = dev + (Math.abs(raw - S.mean[i]) - dev) * 0.02;
+  const gain = 1 / (2 * Math.max(S.dev[i] * 2.2, 0.012));
+  const hp = 0.5 + (raw - S.mean[i]) * gain;
+  // 再混一点绝对音量，保留"整体响亮时抬得更高"的感觉
+  const abs = Math.min(1, raw * 1.6);
+  return Math.max(0, Math.min(1, hp * 0.7 + abs * 0.3));
 }
 
 export default {
@@ -58,8 +72,15 @@ export default {
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
 
-    for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.2);
-    if (!S.init || S.levels.length !== n) { S.levels = smoothValues.slice(); S.init = true; }
+    if (!S.init || S.mean.length !== n) {
+      S.mean = new Array(n).fill(0);
+      S.dev = new Array(n).fill(0.05);
+      S.init = true;
+    }
+    for (let i = 0; i < n; i++) {
+      smoothValues[i] = lerp(smoothValues[i], spectral(bars[i] || 0, i), 0.22);
+    }
+    if (S.levels.length !== n) S.levels = smoothValues.slice();
     for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.28);
 
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
@@ -74,7 +95,7 @@ export default {
     // 下块顶边：反序频谱，响的时候同样向上抬（右高左低）—— 与上块左右镜像
     const topEdge = [];
     for (let x = 0; x <= w; x += step) {
-      floor.push({ x, y: floorBase - fieldAt(x, w, S.levels) * amp });
+      floor.push({ x, y: floorBase - fieldAt(x, w, S.levels, false) * amp });
       topEdge.push({ x, y: botPlane - fieldAtRev(x, w, S.levels) * amp });
     }
 
