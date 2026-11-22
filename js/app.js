@@ -641,19 +641,72 @@ function updatePlaylistView() {
   });
 }
 
+// ---------------------------------------------------------------------------
+// 收藏夹：一级 = 收藏夹列表，二级 = 收藏内容
+// ---------------------------------------------------------------------------
 async function loadFavs() {
   const wrap = $('view-favs');
+  state.favFolder = null;
   wrap.innerHTML = '<div class="empty-tip">加载收藏夹…</div>';
-  const res = await api.favs();
-  if (!res.ok) {
-    wrap.innerHTML = `<div class="empty-tip">加载失败：${esc(res.error || '')}<br/>需要 SESSDATA（设置页录入）</div>`;
+  if (!config.sessdata) {
+    wrap.innerHTML = '<div class="empty-tip">收藏夹需要登录 B 站账号<br/>到「设置」点一下「登录 B 站」即可</div>';
     return;
   }
-  wrap.innerHTML = `<h2>收藏夹</h2>`;
-  (res.data || []).forEach((r) => {
+  const res = await api.favs();
+  if (!res.ok) {
+    wrap.innerHTML = `<div class="empty-tip">加载失败：${esc(res.error || '')}</div>`;
+    return;
+  }
+  const folders = res.data || [];
+  wrap.innerHTML = '<div class="page-head"><h2>收藏夹</h2><p>选择收藏夹查看其中的视频</p></div>';
+  if (!folders.length) {
+    wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">没有收藏夹</div>');
+    return;
+  }
+  folders.forEach((f) => {
+    const row = document.createElement('div');
+    row.className = 'song-row';
+    row.innerHTML = `
+      <div class="fav-icon"><svg class="icon"><use href="#i-heart"/></svg></div>
+      <div class="song-main">
+        <div class="song-title">${esc(f.title)}</div>
+        <div class="song-sub">${f.count || 0} 个视频</div>
+      </div>
+      <button class="btn-find"><svg class="icon"><use href="#i-chevron"/></svg><span>打开</span></button>`;
+    row.addEventListener('click', () => openFavFolder(f));
+    wrap.appendChild(row);
+  });
+}
+
+/** 二级：收藏夹内容 */
+async function openFavFolder(folder) {
+  const wrap = $('view-favs');
+  state.favFolder = folder;
+  wrap.innerHTML = '<div class="empty-tip">加载中…</div>';
+  const res = await api.favs(folder.id);
+  if (!res.ok) {
+    wrap.innerHTML = `<div class="empty-tip">加载失败：${esc(res.error || '')}</div>`;
+    return;
+  }
+  const items = res.data || [];
+  wrap.innerHTML = '';
+  const crumb = document.createElement('div');
+  crumb.className = 'search-crumb';
+  crumb.innerHTML = `
+    <button class="crumb-back" id="fav-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>收藏夹</span></button>
+    <div class="crumb-song"><div>
+      <div class="crumb-title">${esc(folder.title)}</div>
+      <div class="crumb-meta">${items.length} 个视频</div>
+    </div></div>`;
+  wrap.appendChild(crumb);
+  if (!items.length) {
+    wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">这个收藏夹是空的</div>');
+  }
+  items.forEach((r) => {
     const track = makeTrackFromSearch(r);
     const row = document.createElement('div');
     row.className = 'result-row';
+    row.dataset.bvid = track.bvid;
     row.innerHTML = `
       <img class="result-cover" alt="" />
       <div><div class="result-title">${esc(track.title)}</div>
@@ -662,10 +715,13 @@ async function loadFavs() {
       ${badgeHtml(track.confidence)}
       <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
     applyCoverImg(row.querySelector('.result-cover'), track);
-    row.querySelector('.row-play').addEventListener('click', () => startTrack(track));
+    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
     row.addEventListener('dblclick', () => startTrack(track));
     wrap.appendChild(row);
+    // 收藏夹内容也进搜索结果集，右键菜单才能取到 track
+    state.results.push(r);
   });
+  $('fav-back').addEventListener('click', loadFavs);
 }
 
 // ---------------------------------------------------------------------------
@@ -769,24 +825,77 @@ function fillSettings() {
   $('cfg-lyric').value = config.lyricSource || 'auto';
 }
 $('cfg-save').addEventListener('click', async () => {
-  config = await api.setConfig({
-    sessdata: $('cfg-sessdata').value.trim(),
+  const patch = {
     coverSource: $('cfg-cover').value,
     audioQuality: $('cfg-quality').value,
     lyricSource: $('cfg-lyric').value,
-  });
+  };
+  // 手动 SESSDATA 只在填了内容时覆盖（否则会把内置登录拿到的 Cookie 清掉）
+  const manual = $('cfg-sessdata')?.value.trim();
+  if (manual) patch.sessdata = manual;
+  config = await api.setConfig(patch);
   updateLoginBadge();
   toast(config.sessdata ? '已保存并登录 · 音质/歌词源在下一首生效' : '设置已保存 · 音质/歌词源在下一首生效');
 });
 
-/** 设置页右上角登录态徽标 */
-function updateLoginBadge() {
-  const el = $('login-badge');
-  if (!el) return;
-  const on = !!config.sessdata;
-  el.textContent = on ? '已登录' : '未登录';
-  el.className = 'badge ' + (on ? 'badge-ok' : 'badge-dim');
+/** 设置页账号区渲染（徽标 / 昵称 / 头像 / 按钮） */
+function renderAccount(info = {}) {
+  const loggedIn = info.loggedIn ?? !!config.sessdata;
+  const badge = $('login-badge');
+  if (badge) {
+    badge.textContent = loggedIn ? (info.vip ? '大会员' : '已登录') : '未登录';
+    badge.className = 'badge ' + (loggedIn ? 'badge-ok' : 'badge-dim');
+  }
+  const name = $('login-name');
+  if (name) name.textContent = loggedIn ? (info.uname || '已登录') : '未登录';
+  const hint = $('login-hint');
+  if (hint) {
+    hint.textContent = loggedIn
+      ? '已自动保存 Cookie：可用 192kbps+/FLAC 音质、CC 字幕歌词与收藏夹'
+      : '在应用内登录后自动保存 Cookie，解锁 192kbps+/FLAC、CC 字幕歌词与收藏夹';
+  }
+  const face = $('login-face');
+  if (face) {
+    if (loggedIn && info.face) { face.src = info.face.replace(/^http:/, 'https:'); face.classList.add('show'); }
+    else { face.removeAttribute('src'); face.classList.remove('show'); }
+  }
+  const loginBtn = $('bili-login-btn');
+  const logoutBtn = $('bili-logout-btn');
+  if (loginBtn) loginBtn.classList.toggle('hidden', loggedIn);
+  if (logoutBtn) logoutBtn.classList.toggle('hidden', !loggedIn);
 }
+
+function updateLoginBadge() { renderAccount({ loggedIn: !!config.sessdata }); }
+
+// 登录窗口里登录成功后，主进程会把登录态推过来
+api.onLoginState(async (state) => {
+  try { config = await api.getConfig(); } catch { /* 忽略 */ }
+  renderAccount(state && state.loggedIn !== undefined ? state : { loggedIn: !!config.sessdata });
+  if (state && state.toast) {
+    toast(state.loggedIn ? `已登录：${state.uname || 'B 站账号'}` : '已退出登录');
+  }
+});
+
+async function refreshLoginState() {
+  try {
+    const st = await api.loginStatus();
+    renderAccount(st && st.loggedIn ? st : { loggedIn: false });
+  } catch {
+    renderAccount({ loggedIn: !!config.sessdata });
+  }
+}
+
+$('bili-login-btn')?.addEventListener('click', async () => {
+  toast('已打开 B 站登录窗口，登录后自动保存');
+  try { await api.login(); } catch (e) { toast('打开登录窗口失败：' + (e.message || '')); }
+});
+
+$('bili-logout-btn')?.addEventListener('click', async () => {
+  await api.logout().catch(() => {});
+  config = { ...config, sessdata: '' };
+  renderAccount({ loggedIn: false });
+  toast('已退出登录');
+});
 
 // ---------------------------------------------------------------------------
 // 播放中页面渲染 + 右键菜单
@@ -998,7 +1107,8 @@ $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
   document.querySelectorAll('#search-mode button').forEach((x) =>
     x.classList.toggle('active', x.dataset.mode === state.mode));
   fillSettings();
-  updateLoginBadge();
+  renderAccount({ loggedIn: !!config.sessdata });
+  refreshLoginState();
   restoreQueue();
   switchView('search');
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';

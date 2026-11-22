@@ -19,7 +19,8 @@ contextBridge.exposeInMainWorld('biliAPI', {
   subtitle: (a, b) => typeof a === 'object' && a !== null
     ? callBili('biliSubtitle', a)
     : callBili('biliSubtitle', { bvid: a, cid: b }),
-  favs: (uid) => callBili('biliFavList', uid ? { uid } : {}),
+  // 收藏夹：传 metaId 取内容，不传则取收藏夹列表
+  favs: (metaId) => callBili('biliFavList', metaId ? { metaId } : {}),
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),
   netLyric: (id) => callBili('netLyric', { id }),
@@ -33,6 +34,12 @@ contextBridge.exposeInMainWorld('biliAPI', {
   // 配置
   getConfig: () => ipcRenderer.invoke('get-config'),
   setConfig: (patch) => ipcRenderer.invoke('set-config', patch),
+
+  // B 站登录（内置登录窗口 + Cookie 自动识别）
+  login: () => ipcRenderer.invoke('bili-login-open'),
+  logout: () => ipcRenderer.invoke('bili-logout'),
+  loginStatus: () => ipcRenderer.invoke('bili-login-status'),
+  onLoginState: (cb) => ipcRenderer.on('bili-login-state', (_e, s) => cb(s)),
 
   // 迷你浏览器
   openMiniBrowser: () => ipcRenderer.invoke('open-mini-browser'),

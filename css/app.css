@@ -670,3 +670,34 @@ input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 5px 
   color: #C7D7FE;
 }
 .song-row .btn-find .icon { width: 14px; height: 14px; }
+
+/* ================= 设置页：账号区 ================= */
+.account-row { display: flex; align-items: center; gap: var(--s3); }
+.account-face {
+  width: 44px; height: 44px; border-radius: 50%; flex: none;
+  object-fit: cover; background: var(--surface-3);
+  display: none;
+}
+.account-face.show { display: block; }
+.account-main { flex: 1; min-width: 0; }
+#login-name { font-size: 14px; font-weight: 500; }
+.account-actions { display: flex; gap: var(--s2); flex: none; }
+.manual-cookie { margin-top: var(--s4); }
+.manual-cookie summary {
+  cursor: pointer; font-size: 12px; color: var(--text-3);
+  list-style: none; user-select: none;
+}
+.manual-cookie summary::-webkit-details-marker { display: none; }
+.manual-cookie summary::before { content: '▸ '; }
+.manual-cookie[open] summary::before { content: '▾ '; }
+.manual-cookie summary:hover { color: var(--text-2); }
+
+/* 收藏夹文件夹图标 */
+.fav-icon {
+  width: 56px; height: 56px; flex: none;
+  display: grid; place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--accent-weak);
+  color: #A5C4FF;
+}
+.fav-icon .icon { width: 22px; height: 22px; }

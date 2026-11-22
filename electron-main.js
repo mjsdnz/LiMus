@@ -13,7 +13,7 @@ let miniBrowserWin = null; // 迷你浏览器窗口引用，防重复创建
 // 配置持久化：userData/config.json
 // ---------------------------------------------------------------------------
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
-const DEFAULT_CONFIG = { sessdata: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto' };
+const DEFAULT_CONFIG = { sessdata: '', buvid3: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto' };
 
 function loadConfig() {
   try {
@@ -63,6 +63,11 @@ app.whenReady().then(() => {
   config = loadConfig();
   // 把已加载配置交给 api 层（Cookie 等），失败不影响启动
   try { bili && bili.initConfig && bili.initConfig(config); } catch (e) { console.warn('[main] initConfig 失败:', e.message); }
+
+  // 启动时自动识别：会话里已有 B 站 Cookie（上次登录过）而配置里没有 → 直接采用
+  if (!config.sessdata) {
+    readBiliCookies().then((c) => { if (c.sessdata) adoptCookies(true).catch(() => {}); }).catch(() => {});
+  }
 
   // 关键：B 站 CDN（bilivideo/hdslb/akamaized/upos）校验 Referer，
   // <audio> 直连时 Referer 是 file:// 会被 403 → 表现为媒体解码错误。
@@ -121,6 +126,116 @@ ipcMain.handle('open-external', async (_e, url) => {
   const { shell } = require('electron');
   await shell.openExternal(u);
   return true;
+});
+
+// ---------------------------------------------------------------------------
+// B 站登录：打开登录窗口 → 自动读取会话 Cookie（SESSDATA / buvid3）
+// 说明：登录页与迷你浏览器共用 defaultSession，用户登录成功后 Cookie 就在
+//       session 里；我们轮询 cookies.get 抓取即可，无需用户手动复制。
+// ---------------------------------------------------------------------------
+let loginWin = null;
+let loginPollTimer = null;
+
+/** 从默认会话里读出 B 站 Cookie 字段 */
+async function readBiliCookies() {
+  try {
+    const list = await session.defaultSession.cookies.get({ domain: 'bilibili.com' });
+    const get = (n) => (list.find(c => c.name === n) || {}).value || '';
+    return {
+      sessdata: get('SESSDATA'),
+      buvid3: get('buvid3') || get('buvid4'),
+      dedeUserID: get('DedeUserID'),
+    };
+  } catch {
+    return { sessdata: '', buvid3: '', dedeUserID: '' };
+  }
+}
+
+/** 把会话里的 Cookie 写入配置并通知渲染层 */
+async function adoptCookies(silent = false) {
+  const c = await readBiliCookies();
+  if (!c.sessdata) return null;
+  const patch = { sessdata: c.sessdata };
+  if (c.buvid3) patch.buvid3 = c.buvid3;
+  config = { ...config, ...patch };
+  saveConfig(config);
+  try { bili && bili.setConfig && bili.setConfig(patch); } catch (e) { void e; }
+  // 取账号名用于展示（可选，失败不影响登录态）
+  let info = { loggedIn: true };
+  try { info = (await bili.handlers.biliUserInfo()) || info; } catch (e) { void e; }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('bili-login-state', { loggedIn: true, ...info, silent });
+  }
+  return info;
+}
+
+function closeLoginWindow() {
+  if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
+  if (loginWin && !loginWin.isDestroyed()) loginWin.close();
+  loginWin = null;
+}
+
+function openLoginWindow() {
+  if (loginWin && !loginWin.isDestroyed()) { loginWin.focus(); return; }
+
+  loginWin = new BrowserWindow({
+    width: 1040,
+    height: 720,
+    title: '登录 B 站 — LiMus',
+    backgroundColor: '#0A0B10',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'electron-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  loginWin.loadURL('https://passport.bilibili.com/login').catch((e) => console.warn('[login] 加载失败:', e.message));
+  loginWin.webContents.on('did-fail-load', (_e, code, desc) => console.warn('[login] did-fail-load', code, desc));
+
+  loginWin.on('closed', () => { loginWin = null; if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; } });
+
+  // 每 1.5s 检查会话里是否出现 SESSDATA；出现即视为登录成功
+  loginPollTimer = setInterval(async () => {
+    if (!loginWin || loginWin.isDestroyed()) { closeLoginWindow(); return; }
+    const info = await adoptCookies(true);
+    if (info && info.loggedIn) {
+      closeLoginWindow();
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('bili-login-state', { loggedIn: true, uname: info.uname || '', face: info.face || '', vip: !!info.vip, toast: true });
+      }
+    }
+  }, 1500);
+}
+
+ipcMain.handle('bili-login-open', () => { openLoginWindow(); return true; });
+
+ipcMain.handle('bili-logout', async () => {
+  closeLoginWindow();
+  config = { ...config, sessdata: '', buvid3: '' };
+  saveConfig(config);
+  try { bili && bili.setConfig && bili.setConfig({ sessdata: '', buvid3: '' }); } catch (e) { void e; }
+  // 清掉会话里的 B 站 Cookie，避免下次启动又被自动登录
+  try {
+    const list = await session.defaultSession.cookies.get({ domain: 'bilibili.com' });
+    for (const c of list) {
+      const url = `https://${(c.domain || '').replace(/^\./, '')}${c.path || '/'}`;
+      await session.defaultSession.cookies.remove(url, c.name).catch(() => {});
+    }
+  } catch (e) { void e; }
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bili-login-state', { loggedIn: false });
+  return true;
+});
+
+ipcMain.handle('bili-login-status', async () => {
+  const local = !!config.sessdata;
+  if (!local) return { loggedIn: false };
+  try {
+    const info = await bili.handlers.biliUserInfo();
+    return info && info.loggedIn ? info : { loggedIn: false, expired: true };
+  } catch {
+    return { loggedIn: true };
+  }
 });
 
 // ---------------------------------------------------------------------------

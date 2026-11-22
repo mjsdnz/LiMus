@@ -143,14 +143,27 @@
 
           <div class="card">
             <div class="card-head">
-              <span class="card-title">账号</span>
+              <span class="card-title">B 站账号</span>
               <span class="badge badge-dim" id="login-badge">未登录</span>
             </div>
-            <div class="field">
-              <label for="cfg-sessdata">SESSDATA</label>
-              <input id="cfg-sessdata" type="password" placeholder="粘贴 B 站 Cookie 中的 SESSDATA" />
-              <p class="field-hint">登录后解锁 192kbps+/FLAC 音质、CC 字幕歌词与收藏夹导入</p>
+            <div class="account-row">
+              <img id="login-face" class="account-face" alt="" />
+              <div class="account-main">
+                <div id="login-name">未登录</div>
+                <div id="login-hint" class="field-hint">在应用内登录后自动保存 Cookie，解锁 192kbps+/FLAC、CC 字幕歌词与收藏夹</div>
+              </div>
+              <div class="account-actions">
+                <button id="bili-login-btn" class="btn btn-primary">登录 B 站</button>
+                <button id="bili-logout-btn" class="btn btn-ghost hidden">退出登录</button>
+              </div>
             </div>
+            <details class="manual-cookie">
+              <summary>手动填写 SESSDATA（高级）</summary>
+              <div class="field" style="margin-top: 10px;">
+                <input id="cfg-sessdata" type="password" placeholder="粘贴 SESSDATA" />
+                <p class="field-hint">一般不需要：点「登录 B 站」即可自动获取</p>
+              </div>
+            </details>
           </div>
 
           <div class="card">

@@ -22,17 +22,22 @@ const REFERER = 'https://www.bilibili.com/';
 const NETEASE_BASE = 'https://msapi.awup.cn';   // 公开 NeteaseCloudMusicApi 实例（浮岛音乐同款）
 
 // ── 配置（Cookie）───────────────────────────────────────────────
-let _config = { sessdata: '' };
+let _config = { sessdata: '', buvid3: '' };
 
 /** 由 electron-main 注入并加载/保存配置（持久化文件由 electron-main 写） */
 function initConfig(cfg) {
   if (cfg) _config = { ..._config, ...cfg };
+  if (_config.buvid3) _buvid3 = _config.buvid3;
 }
 function getConfig() { return _config; }
-function setConfig(patch) { _config = { ..._config, ...patch }; return _config; }
+function setConfig(patch) {
+  _config = { ..._config, ...patch };
+  if (patch && patch.buvid3) _buvid3 = patch.buvid3;
+  return _config;
+}
 
 // ── Cookie 构造 ─────────────────────────────────────────────
-// buvid3 是设备标识，搜索接口没有它容易被风控；生成一个稳定的随机 UUID 即可
+// buvid3 是设备标识，搜索接口没有它容易被风控；登录后由浏览器会话里的真实值覆盖
 function _makeBuvid3() {
   const hex = () => crypto.randomBytes(8).toString('hex');
   return hex() + '-' + hex().slice(0, 8) + '-bilibili';
@@ -46,6 +51,18 @@ function _cookieHeader() {
 }
 
 function isLoggedIn() { return !!_config.sessdata; }
+
+/** 当前登录账号信息（需登录；未登录返回 {loggedIn:false}） */
+async function userInfo() {
+  try {
+    const j = await _get('https://api.bilibili.com/x/web-interface/nav', { ignoreCode: true });
+    const d = j.data || {};
+    if (!d.isLogin) return { loggedIn: false };
+    return { loggedIn: true, mid: d.mid, uname: d.uname || '', face: d.face || '', vip: d.vipStatus === 1 };
+  } catch (e) {
+    return { loggedIn: false, error: e.message };
+  }
+}
 
 // ── 基础请求 ────────────────────────────────────────────────
 async function _get(url, { params, ignoreCode = false } = {}) {
@@ -430,7 +447,9 @@ function _parseDur(v) {
 
 function _fixPic(u) {
   if (!u) return '';
-  return u.startsWith('//') ? 'https:' + u : u;
+  // 接口可能给 //、http:// 或 https://：统一成 https（CSP 只放行 https）
+  if (u.startsWith('//')) return 'https:' + u;
+  return u.replace(/^http:\/\//i, 'https://');
 }
 
 function _lrcTime(sec) {
@@ -447,6 +466,7 @@ const handlers = {
   biliSubtitle: ({ bvid, cid }) => subtitle(bvid, cid),
   biliFavList: ({ metaId, page }) => favList(metaId, page),
   biliStatus: () => ({ loggedIn: isLoggedIn() }),
+  biliUserInfo: () => userInfo(),
   netSearch: ({ keyword }) => netSearch(keyword),
   musicSearch: ({ keyword }) => musicSearch(keyword),
   sourceSearch: ({ name, artist, limit }) => sourceSearch({ name, artist, limit }),
