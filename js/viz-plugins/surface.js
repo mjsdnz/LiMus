@@ -55,11 +55,11 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
-    // 两条"固定表面线"
-    const topPlane = h * 0.30;
-    const botPlane = h * 0.70;
-    const depthAmp = h * 0.13;     // 凹的深度
-    const raiseAmp = h * 0.13;     // 凸的高度
+    // 两条"固定表面线"贴着画布上下边缘：上块直接从顶边凹下去，下块直接从底边凸起来
+    const topPlane = 0;
+    const botPlane = h;
+    const depthAmp = h * 0.26;     // 凹的深度（从顶边往下挖）
+    const raiseAmp = h * 0.26;     // 凸的高度（从底边往上顶）
 
     const carve = [], bulge = [];
     for (let x = 0; x <= w; x += step) {
@@ -98,27 +98,26 @@ export default {
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    // 上口：一条暗线（阴影打在上沿内侧）
+    // 上口：槽内顶部的暗渐变（贴边，不再画一条横贯的线）
+    ctx.save();
     ctx.beginPath();
-    ctx.moveTo(0, topPlane + 1);
-    ctx.lineTo(w, topPlane + 1);
-    ctx.strokeStyle = 'rgba(146, 152, 166, 0.55)';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
+    ctx.moveTo(0, topPlane);
+    ctx.lineTo(w, topPlane);
+    for (let i = carve.length - 1; i >= 0; i--) ctx.lineTo(carve[i].x, carve[i].y);
+    ctx.closePath();
+    ctx.clip();
+    const gt0 = ctx.createLinearGradient(0, 0, 0, depthAmp);
+    gt0.addColorStop(0, 'rgba(140, 146, 160, 0.35)');
+    gt0.addColorStop(1, 'rgba(140, 146, 160, 0)');
+    ctx.fillStyle = gt0;
+    ctx.fillRect(0, 0, w, depthAmp);
+    ctx.restore();
 
     // 底：随起伏的亮边（下底受光）
     ctx.beginPath();
     smoothPath(ctx, carve);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // ================= ② 中层：分隔 =================
-    ctx.beginPath();
-    ctx.moveTo(w * 0.08, h * 0.5);
-    ctx.lineTo(w * 0.92, h * 0.5);
-    ctx.strokeStyle = 'rgba(178, 184, 194, 0.45)';
-    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     // ================= ③ 下层：凸起 =================
@@ -166,14 +165,6 @@ export default {
     smoothPath(ctx, bulge);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
-    ctx.stroke();
-
-    // 下沿：固定的接地线，一条淡影
-    ctx.beginPath();
-    ctx.moveTo(0, botPlane);
-    ctx.lineTo(w, botPlane);
-    ctx.strokeStyle = 'rgba(150, 156, 168, 0.3)';
-    ctx.lineWidth = 1.5;
     ctx.stroke();
 
     ctx.restore();
