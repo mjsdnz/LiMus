@@ -144,7 +144,13 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'LiMus',
-    backgroundColor: '#0d0d10',
+    backgroundColor: '#08090D',
+    // 无边框 + 自绘标题栏：去掉系统标题栏与边框（用户反馈"边框特别明显"）
+    frame: false,
+    titleBarStyle: 'hidden',
+    roundedCorners: true,
+    autoHideMenuBar: true,
+    show: false,
     webPreferences: {
       preload: path.join(__dirname, 'electron-preload.js'),
       contextIsolation: true,
@@ -152,6 +158,17 @@ function createWindow() {
     },
   });
   mainWindow.loadFile('index.html');
+  // 等首帧渲染完再显示，避免白闪
+  mainWindow.once('ready-to-show', () => mainWindow.show());
+
+  // 最大化状态变化 → 通知渲染层切换按钮图标
+  const pushWinState = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('window-state', { maximized: mainWindow.isMaximized() });
+    }
+  };
+  mainWindow.on('maximize', pushWinState);
+  mainWindow.on('unmaximize', pushWinState);
 }
 
 app.whenReady().then(() => {
@@ -187,6 +204,9 @@ app.whenReady().then(() => {
     }
     callback({ responseHeaders: details.responseHeaders });
   });
+
+  // 彻底移除原生菜单栏（File/Edit/View…）
+  try { const { Menu } = require('electron'); Menu.setApplicationMenu(null); } catch (e) { void e; }
 
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -310,6 +330,19 @@ function openLoginWindow() {
     }
   }, 1500);
 }
+
+// ---------------------------------------------------------------------------
+// IPC：无边框窗口的自绘控制
+// ---------------------------------------------------------------------------
+ipcMain.handle('win-minimize', () => { if (mainWindow) mainWindow.minimize(); });
+ipcMain.handle('win-toggle-maximize', () => {
+  if (!mainWindow) return false;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+  return mainWindow.isMaximized();
+});
+ipcMain.handle('win-close', () => { if (mainWindow) mainWindow.close(); });
+ipcMain.handle('win-is-maximized', () => !!(mainWindow && mainWindow.isMaximized()));
 
 ipcMain.handle('bili-login-open', () => { openLoginWindow(); return true; });
 

@@ -50,6 +50,15 @@ contextBridge.exposeInMainWorld('biliAPI', {
 
   // 迷你浏览器
   openMiniBrowser: () => ipcRenderer.invoke('open-mini-browser'),
+  // 无边框窗口控制
+  appWindow: {
+    minimize: () => ipcRenderer.invoke('win-minimize'),
+    toggleMaximize: () => ipcRenderer.invoke('win-toggle-maximize'),
+    close: () => ipcRenderer.invoke('win-close'),
+    isMaximized: () => ipcRenderer.invoke('win-is-maximized'),
+    onState: (cb) => ipcRenderer.on('window-state', (_e, s) => cb(s)),
+  },
+
   // 系统交互（右键菜单用）
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),

@@ -199,3 +199,14 @@
 - 字体：优先 Segoe UI Variable（Win11），数字等宽、标题负字距
 - 修：环境光层导致内容区出现横向滚动条（改为左右 0 + 父级 overflow hidden）
 - 修：重构 token 时误删布局变量（sidebar/topbar/player 尺寸），已补回
+
+## v0.5.1 (2026-11-22) — 去掉原生菜单栏与系统边框
+
+- 主窗口改为**无边框**（frame:false + titleBarStyle:hidden + roundedCorners），
+  不再有 Windows 标题栏和明显的窗口边框
+- **彻底移除应用菜单**（`Menu.setApplicationMenu(null)`），不再出现
+  File / Edit / View / Window / Help 这一条（登录窗口、迷你浏览器一并生效）
+- 顶栏整条作为拖拽区（`-webkit-app-region: drag`），其中输入框/按钮/开关声明 no-drag
+- 右上角自绘窗口按钮：最小化 / 最大化-还原 / 关闭（关闭按钮 hover 变红）
+- 双击顶栏空白处切换最大化；最大化状态变化会换图标（还原态双矩形）
+- `ready-to-show` 后才显示窗口，消除启动白闪

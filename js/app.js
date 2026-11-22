@@ -1243,6 +1243,24 @@ document.querySelectorAll('#search-mode button').forEach((b) => {
 $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
+// 无边框窗口：自绘标题栏按钮 + 双击顶栏最大化
+$('win-min')?.addEventListener('click', () => api.appWindow.minimize());
+$('win-max')?.addEventListener('click', () => api.appWindow.toggleMaximize());
+$('win-close')?.addEventListener('click', () => api.appWindow.close());
+$('topbar')?.addEventListener('dblclick', (e) => {
+  // 双击空白区域切换最大化（控件上不触发）
+  if (e.target.closest('button, input, label, .segmented, .win-controls')) return;
+  api.appWindow.toggleMaximize();
+});
+api.appWindow?.onState?.((st) => {
+  const btn = $('win-max');
+  if (!btn) return;
+  btn.title = st.maximized ? '还原' : '最大化';
+  btn.innerHTML = st.maximized
+    ? '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2" y="4" width="6" height="6" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 4V3a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H9" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>'
+    : '<svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>';
+});
+
 (async function init() {
   config = await api.getConfig();
   document.querySelectorAll('#search-mode button').forEach((x) =>

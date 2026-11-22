@@ -909,3 +909,27 @@ input[type="text"]:focus, input[type="password"]:focus, select:focus {
 .pill-label { white-space: nowrap; }
 .segmented button { white-space: nowrap; }
 #mini-browser-btn span { white-space: nowrap; }
+
+/* ================= 无边框窗口：拖拽区与窗口按钮 ================= */
+/* 顶栏整条可拖动；其中交互控件必须声明 no-drag，否则点不动 */
+#topbar { -webkit-app-region: drag; }
+#topbar button, #topbar input, #topbar label, #topbar .segmented,
+#topbar .search-field, #topbar .win-controls { -webkit-app-region: no-drag; }
+/* 侧栏顶部空白也允许拖动 */
+#brand { -webkit-app-region: drag; }
+
+.win-controls {
+  display: flex; align-items: center; gap: 2px;
+  margin-left: var(--s3);
+  padding-left: var(--s3);
+  border-left: 1px solid var(--n6);
+}
+.win-btn {
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 6px;
+  color: var(--n11);
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.win-btn:hover { background: var(--n4); color: var(--n12); }
+.win-btn-close:hover { background: #E5484D; color: #fff; }
