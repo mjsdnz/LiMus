@@ -3,11 +3,46 @@
   "productName": "BiliMusic",
   "version": "0.1.0",
   "description": "浮音 BiliMusic — 基于 B 站视频音源的桌面音乐播放器",
+  "author": "mjsdnz",
   "main": "electron-main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.mjsdnz.bili-music",
+    "productName": "BiliMusic",
+    "electronLanguages": [
+      "en-US",
+      "zh-CN",
+      "zh-TW"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "files": [
+      "electron-main.js",
+      "electron-preload.js",
+      "index.html",
+      "css/**/*",
+      "js/**/*",
+      "build/icon.ico"
+    ],
+    "compression": "maximum",
+    "win": {
+      "target": "msi",
+      "icon": "build/icon.ico"
+    },
+    "msi": {
+      "shortcutName": "浮音BiliMusic",
+      "additionalLightArgs": [
+        "-sval"
+      ]
+    }
   },
   "devDependencies": {
-    "electron": "^33.4.11"
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
   }
 }
