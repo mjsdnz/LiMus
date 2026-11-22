@@ -144,9 +144,12 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'LiMus',
-    backgroundColor: '#08090D',
-    // 无边框 + 自绘标题栏：去掉系统标题栏与边框（用户反馈"边框特别明显"）
+    backgroundColor: '#00000000',
+    // 无边框 + 透明窗口：让 CSS 画的圆角外壳成为唯一轮廓，
+    // 避免"方形内容 + 圆角窗口"产生四个突兀的直角
     frame: false,
+    transparent: true,
+    hasShadow: true,
     titleBarStyle: 'hidden',
     roundedCorners: true,
     autoHideMenuBar: true,

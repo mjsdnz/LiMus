@@ -1399,6 +1399,8 @@ $('topbar')?.addEventListener('dblclick', (e) => {
   api.appWindow.toggleMaximize();
 });
 api.appWindow?.onState?.((st) => {
+  // 最大化时外壳圆角归零（否则四角会露出桌面）
+  document.body.classList.toggle('is-maximized', !!st.maximized);
   const btn = $('win-max');
   if (!btn) return;
   btn.title = st.maximized ? '还原' : '最大化';
@@ -1416,6 +1418,7 @@ api.appWindow?.onState?.((st) => {
   refreshLoginState();
   state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
   restoreQueue();
+  api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
   switchView('search');
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
 })();

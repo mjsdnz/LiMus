@@ -871,3 +871,48 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
 @media (prefers-reduced-motion: reduce) {
   #np-cover, .icon-btn-primary.is-playing::after { animation: none; }
 }
+
+/* ==========================================================================
+   圆角一致性：窗口与面板都不留直角
+   --------------------------------------------------------------------------
+   透明窗口 + 外壳圆角 → 四角与软 UI 一致；播放坞改为悬浮面板（四周留边 + 圆角）。
+   ========================================================================== */
+html, body { background: transparent; }
+
+#app {
+  background: var(--base);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(184, 188, 194, 0.35);
+}
+
+/* 播放坞：从通栏方块改为悬浮圆角面板 */
+#dock {
+  margin: 0 12px 12px;
+  height: calc(var(--dock-h) - 6px);
+  border-radius: 22px;
+  background: var(--base);
+  box-shadow: 6px 6px 16px var(--shadow-dark), -6px -6px 16px var(--highlight);
+}
+
+/* 侧栏同样收成圆角内嵌面板的观感（右侧不再是一条直缝） */
+#rail { padding-top: 14px; }
+#rail::after {
+  content: "";
+  position: absolute;
+  top: 12px; bottom: 12px; right: 0;
+  width: 1px;
+  background: linear-gradient(to bottom, transparent, rgba(184, 188, 194, 0.55), transparent);
+}
+#rail { position: relative; }
+
+/* 顶栏底线同样两端渐隐，避免"一条直线切到底" */
+#topbar { position: relative; }
+#topbar::after {
+  content: "";
+  position: absolute; left: 16px; right: 16px; bottom: 0; height: 1px;
+  background: linear-gradient(to right, transparent, rgba(184, 188, 194, 0.6) 12%, rgba(184, 188, 194, 0.6) 88%, transparent);
+}
+
+/* 最大化时窗口铺满屏幕，外壳不再需要圆角 */
+body.is-maximized #app { border-radius: 0; }
