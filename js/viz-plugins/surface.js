@@ -32,6 +32,22 @@ function fieldAt(x, w, levels) {
   return wsum ? sum / wsum : 0;
 }
 
+/** 反序高斯场：低频在右、高频在左（与 fieldAt 左右镜像） */
+function fieldAtRev(x, w, levels) {
+  const n = levels.length;
+  if (!n) return 0;
+  const sigma = (w / n) * 1.8;
+  let sum = 0, wsum = 0;
+  for (let i = 0; i < n; i++) {
+    const c = ((n - 1 - i) + 0.5) / n * w;
+    const d = (x - c) / sigma;
+    const g = Math.exp(-0.5 * d * d);
+    sum += levels[i] * g;
+    wsum += g;
+  }
+  return wsum ? sum / wsum : 0;
+}
+
 export default {
   name: 'surface',
   description: '凹面动态线',
@@ -53,10 +69,13 @@ export default {
     const amp = h * 0.16;         // 地面在线上的起伏幅度
     const botPlane = h * (2 / 3); // 下块顶边（固定）
 
-    // 上块地面：正序频谱，响的时候向上抬
+    // 上块地面：正序频谱，响的时候向上抬（左高右低）
     const floor = [];
+    // 下块顶边：反序频谱，响的时候同样向上抬（右高左低）—— 与上块左右镜像
+    const topEdge = [];
     for (let x = 0; x <= w; x += step) {
       floor.push({ x, y: floorBase - fieldAt(x, w, S.levels) * amp });
+      topEdge.push({ x, y: botPlane - fieldAtRev(x, w, S.levels) * amp });
     }
 
     ctx.save();
@@ -98,8 +117,7 @@ export default {
     // ================= ② 下层：凸（固定）=================
     const bulgePath = () => {
       ctx.beginPath();
-      ctx.moveTo(0, botPlane);
-      ctx.lineTo(w, botPlane);
+      smoothPath(ctx, topEdge);
       ctx.lineTo(w, h);
       ctx.lineTo(0, h);
       ctx.closePath();
@@ -134,10 +152,9 @@ export default {
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    // 顶边受光（直）
+    // 顶边受光（跟着起伏走）
     ctx.beginPath();
-    ctx.moveTo(0, botPlane);
-    ctx.lineTo(w, botPlane);
+    smoothPath(ctx, topEdge);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.stroke();
