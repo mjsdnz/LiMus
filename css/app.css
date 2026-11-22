@@ -1,14 +1,24 @@
-/* 浮音 BiliMusic — 暗色主题。背景 #0d0d10，卡片 #17171c，主色 B站粉 #fb7299 */
+/* LiMus — 暗色主题。
+   设计语言参考 affectui.com（Agent-ready UI）：accent #2F6BFF → #5E3EE0 渐变、
+   中性冷灰层级、大圆角、柔和阴影、克制动效；B 站粉仅作点缀。 */
 
 :root {
-  --bg: #0d0d10;
-  --card: #17171c;
-  --card-2: #1e1e24;
-  --primary: #fb7299;
-  --primary-dim: rgba(251, 114, 153, 0.18);
-  --text: #e8e8ec;
-  --text-dim: #8a8a94;
-  --radius: 12px;
+  --bg: #0b0c10;
+  --card: #121319;
+  --card-2: #191b22;
+  --card-3: #22252e;
+  --primary: #2f6bff;
+  --primary-2: #5e3ee0;
+  --accent-bili: #fb7299;
+  --gradient-accent: linear-gradient(135deg, #2f6bff 0%, #5e3ee0 100%);
+  --primary-dim: rgba(47, 107, 255, 0.16);
+  --text: #eceef4;
+  --text-dim: #8b90a0;
+  --border: #232632;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-lift: 0 8px 24px rgba(0, 0, 0, 0.45);
   --sidebar-w: 56px;
   --topbar-h: 56px;
   --player-h: 72px;
@@ -132,8 +142,7 @@ body {
 #track-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #track-artist { margin-top: 3px; color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #progress-zone { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
-#progress { flex: 1; accent-color: var(--primary); height: 4px; }
-.time { color: var(--text-dim); font-size: 12px; }
+#progress { flex: 1; accent-color: var(--primary); height: 4px; }.time { color: var(--text-dim); font-size: 12px; }
 #controls { display: flex; gap: 8px; }
 #controls button, #btn-viz {
   width: 40px; height: 40px; border: none; border-radius: 50%;
@@ -154,3 +163,81 @@ body {
 
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-thumb { background: #2e2e36; border-radius: 4px; }
+
+/* ---------- 仅音乐开关（affectui 风格 pill toggle） ---------- */
+.music-only-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border-radius: 999px;
+  background: var(--card-2); border: 1px solid var(--border);
+  color: var(--text-dim); font-size: 12px; cursor: pointer; user-select: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.music-only-toggle:hover { border-color: var(--primary); color: var(--text); }
+.music-only-toggle:has(input:checked) {
+  background: var(--primary-dim); border-color: var(--primary); color: #a8c2ff;
+}
+.music-only-toggle input { accent-color: var(--primary); margin: 0; }
+
+/* ---------- 音乐相关性徽标 ---------- */
+.badge.rel-high { background: rgba(47, 107, 255, 0.18); color: #8fb0ff; }
+.badge.rel-mid  { background: rgba(94, 62, 224, 0.18); color: #b9a6ff; }
+.badge.rel-low  { background: rgba(139, 144, 160, 0.14); color: var(--text-dim); }
+
+/* ---------- affectui 风格细节强化 ---------- */
+.result-row {
+  border-radius: var(--radius-sm);
+  transition: background 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.result-row:hover {
+  background: var(--card-2);
+  box-shadow: var(--shadow-soft);
+  transform: translateY(-1px);
+}
+.result-row.playing {
+  background: var(--primary-dim);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.row-play {
+  background: var(--card-3);
+  border-radius: 999px;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+.row-play:hover { background: var(--gradient-accent); transform: scale(1.08); }
+#search-btn, #mini-browser-btn {
+  background: var(--gradient-accent);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-soft);
+  transition: filter 0.15s ease, transform 0.15s ease;
+}
+#search-btn:hover, #mini-browser-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.nav-btn.active {
+  background: var(--primary-dim);
+  color: #a8c2ff;
+  box-shadow: inset 0 0 0 1px rgba(47, 107, 255, 0.4);
+}
+#search-input {
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#search-input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.15);
+  outline: none;
+}
+/* 播放进度条（range input）：affectui 风格滑块 */
+#progress { cursor: pointer; }
+#progress::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(47, 107, 255, 0.35);
+  transition: transform 0.12s ease;
+}
+#progress:hover::-webkit-slider-thumb { transform: scale(1.15); }
+#progress::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, #2f6bff, #5e3ee0);
+}

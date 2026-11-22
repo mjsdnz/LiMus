@@ -4,6 +4,7 @@
  */
 import { parseTitle } from './bilibili/title-parser.js';
 import { matchMusic } from './bilibili/matcher.js';
+import { rankMusicResults } from './bilibili/relevance.js';
 import { BiliSource } from './bili-source.js';
 import { Visualizer } from './visualizer.js';
 import { LyricsEngine } from './lyrics-engine.js';
@@ -26,6 +27,7 @@ const state = {
   lyricEngine: null,
   lyricTimer: null,
   matchToken: 0,    // 匹配竞态控制：切歌后旧匹配结果作废
+  musicOnly: true,  // 搜索仅音乐相关（相关性过滤开关）
 };
 
 // ---------------------------------------------------------------------------
@@ -104,21 +106,27 @@ function switchView(name) {
 // 轨道模型：从搜索结果行 / 视频详情构造
 // ---------------------------------------------------------------------------
 function makeTrackFromSearch(r) {
-  // r: biliSearch 返回项 {bvid, title, up/pic/duration...}，按 api.js 实际字段
-  const parsed = parseTitle(r.title || '', r.up || r.author || '');
+  // r: biliSearch 返回项 {bvid, title, upName, pic, durationSec, musicScore...}
+  const upName = r.upName || r.up || r.author || '';
+  const parsed = parseTitle(r.title || '', upName);
   return {
     bvid: r.bvid,
     cid: r.cid || null,
     rawTitle: r.title || '',
     title: parsed.title,
     artists: parsed.artists,
-    artistText: parsed.artists.join(', ') || (r.up || r.author || '未知UP主'),
+    upName,
+    // 展示用"歌手"：解析出的歌手优先，否则 UP 主名
+    artistText: parsed.artists.find(a => a !== upName) || upName || '未知UP主',
     confidence: parsed.confidence, // high | low | raw
     coverBili: r.pic || r.cover || '',
     coverNet: null,
-    duration: r.duration || 0,
+    duration: r.durationSec ?? r.duration ?? 0,
     audioUrl: r.audioUrl || null,
     matched: false,
+    // 音乐相关性（relevance.js 产出，仅搜索结果行带）
+    musicScore: r.musicScore ?? null,
+    musicReasons: r.musicReasons || [],
   };
 }
 
@@ -313,7 +321,8 @@ async function doSearch() {
     $('view-search').innerHTML = `<div class="empty-tip">搜索失败：${res.error}</div>`;
     return;
   }
-  state.results = res.data || [];
+  // 音乐相关性重排 + 过滤（"仅音乐"开关；过滤后不足 3 条自动放回全部）
+  state.results = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
   renderSearchResults();
 }
 
@@ -321,6 +330,15 @@ function badgeHtml(confidence) {
   const map = { high: ['高置信', 'high'], low: ['低置信', 'low'], raw: ['未匹配', 'raw'] };
   const [text, cls] = map[confidence] || map.raw;
   return `<span class="badge ${cls}">${text}</span>`;
+}
+
+/** 音乐相关性小徽标（title 里带命中理由，悬停可看） */
+function relevanceHtml(track) {
+  const s = track.musicScore ?? null;
+  if (s === null) return '';
+  const cls = s >= 7 ? 'rel-high' : s >= 4 ? 'rel-mid' : 'rel-low';
+  const why = (track.musicReasons || []).join('、');
+  return `<span class="badge ${cls}" title="音乐相关性 ${s}${why ? '：' + why : ''}">♪ ${s}</span>`;
 }
 
 function renderSearchResults() {
@@ -340,6 +358,7 @@ function renderSearchResults() {
       <div><div class="result-title">${esc(track.title)}</div>
         <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
+      ${relevanceHtml(track)}
       ${badgeHtml(track.confidence)}
       <button class="row-play" title="播放">▶</button>`;
     applyCoverImg(row.querySelector('.result-cover'), track);
