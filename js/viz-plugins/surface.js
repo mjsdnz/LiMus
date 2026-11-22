@@ -1,35 +1,29 @@
 /**
- * viz-plugins/surface.js — 上凹 · 下凸（活动边互为反向）
+ * viz-plugins/surface.js — 上凹（动态地面线） · 下凸（静态）
  *
  * 结构（3 个层次，2 组阴影）：
- *   ① 上层「凹」：表面是一条**固定的水平边**，向下的深度随频谱变化 →
- *      所有起伏都发生在下面那条边上，看起来像在平面上挖出一条槽。
- *      深度用频谱**正序**：左边深、右边浅（左高右低）。
- *   ② 中间：一条极淡的分隔线（只是层面，不算主体）。
- *   ③ 下层「凸」：表面同样是一条固定水平边，向上的高度随频谱变化 →
- *      起伏发生在上边那条边上，像从平面顶起一条带子。
- *      高度用频谱**反序**：右边高、左边浅 —— 与上层正好相反。
- *
- * 所以音乐一响，上块"边往下走"的地方，下块"边往上走"，两条活动边始终反着。
+ *   ① 上层「凹」：从画布顶边铺到 **1/3 高度**，这条地面线是**随音乐起伏**的 ——
+ *      响的时候地面上移（凹槽变浅）、安静时下沉。起伏用频谱正序：左高右低。
+ *   ② 中间：干净的表面。
+ *   ③ 下层「凸」：从 **2/3 高度**铺到画布底边，**固定不动**，只负责体量。
  *
  * 阴影（新拟物）：
- *   凹 → 内缘暗（上口）+ 内缘亮（下底），即"刻进去"
- *   凸 → 右下暗影 + 左上白光 + 上沿受光边，即"顶出来"
- * 颜色只用一种 accent 淡染，不叠别的色块。
+ *   凹 → 顶部暗渐变（天花板在影子里）+ 地面白色受光线（跟着起伏）
+ *   凸 → 右下暗影 + 左上白光 + 上沿受光边
+ * 颜色只用一种 accent 淡染。
  */
 
 import { NEU, rgba, rmsAlpha, smoothPath } from './theme.js';
 
 const S = { levels: [], init: false };
 
-/** 高斯核融合频段；reverse=true 时左右镜像（右高左低） */
-function fieldAt(x, w, levels, reverse) {
+function fieldAt(x, w, levels) {
   const n = levels.length;
   if (!n) return 0;
   const sigma = (w / n) * 1.8;
   let sum = 0, wsum = 0;
   for (let i = 0; i < n; i++) {
-    const c = ((reverse ? (n - 1 - i) : i) + 0.5) / n * w;
+    const c = ((i + 0.5) / n) * w;
     const d = (x - c) / sigma;
     const g = Math.exp(-0.5 * d * d);
     sum += levels[i] * g;
@@ -40,7 +34,7 @@ function fieldAt(x, w, levels, reverse) {
 
 export default {
   name: 'surface',
-  description: '上凹下凸',
+  description: '凹面动态线',
 
   render(ctx, w, h, data, opts) {
     const { bars, rms, mode } = data;
@@ -50,73 +44,67 @@ export default {
 
     for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.2);
     if (!S.init || S.levels.length !== n) { S.levels = smoothValues.slice(); S.init = true; }
-    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.26);
+    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.28);
 
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
-    // 上块：固定面线在 1/3 高度，凹面从画布顶边一直顶到头（不再动）
-    // 下块：从 2/3 处的"分界线"到底边，这条分界线才是随音乐起伏的那根
-    const topPlane = h / 3;
-    const botPlane = h;
-    const dividerBase = h * (2 / 3);
-    const raiseAmp = h * 0.24;     // 分界线的活动范围
+    const floorBase = h / 3;      // 上块地面基准线
+    const amp = h * 0.16;         // 地面在线上的起伏幅度
+    const botPlane = h * (2 / 3); // 下块顶边（固定）
 
-    const bulge = [];
+    // 上块地面：正序频谱，响的时候向上抬
+    const floor = [];
     for (let x = 0; x <= w; x += step) {
-      // 下块的分界线：反序频谱，响的时候向上抬（右高左低的镜像）
-      bulge.push({ x, y: dividerBase - fieldAt(x, w, S.levels, true) * raiseAmp });
+      floor.push({ x, y: floorBase - fieldAt(x, w, S.levels) * amp });
     }
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
-    // ================= ① 上层：凹面（从顶边到 1/3，固定不动）=================
-    const topH = topPlane;
-    const carvePath = () => {
+    // ================= ① 上层：凹（地面线在动）=================
+    const groovePath = () => {
       ctx.beginPath();
       ctx.moveTo(0, 0);
       ctx.lineTo(w, 0);
-      ctx.lineTo(w, topH);
-      ctx.lineTo(0, topH);
+      for (let i = floor.length - 1; i >= 0; i--) ctx.lineTo(floor[i].x, floor[i].y);
       ctx.closePath();
     };
 
-    carvePath();
-    ctx.fillStyle = '#D4D9E2';                 // 挖进去的底色（比表面深一档）
+    groovePath();
+    ctx.fillStyle = '#D4D9E2';
     ctx.fill();
 
-    // 槽内 accent 淡染：越靠近地面越亮
+    // 槽内：顶部暗 → 地面亮（receiving light）
     ctx.save();
-    carvePath();
+    groovePath();
     ctx.clip();
-    const gT = ctx.createLinearGradient(0, 0, 0, topH);
-    gT.addColorStop(0, 'rgba(140, 146, 160, 0.28)');   // 顶部在阴影里
-    gT.addColorStop(0.55, rgba(NEU.accent, 0.10));
-    gT.addColorStop(1, rgba(NEU.accent, 0.24));        // 底部受光
+    const gT = ctx.createLinearGradient(0, 0, 0, floorBase + amp);
+    gT.addColorStop(0, 'rgba(138, 144, 158, 0.30)');
+    gT.addColorStop(0.6, rgba(NEU.accent, 0.10));
+    gT.addColorStop(1, rgba(NEU.accent, 0.26));
     ctx.fillStyle = gT;
-    ctx.fillRect(0, 0, w, topH);
+    ctx.fillRect(0, 0, w, floorBase + amp);
     ctx.restore();
 
-    // 地面：1/3 处一条固定的受光亮线
+    // 地面受光：跟着起伏的白色亮线
     ctx.beginPath();
-    ctx.moveTo(0, topH);
-    ctx.lineTo(w, topH);
+    smoothPath(ctx, floor);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
     ctx.stroke();
 
-    // ================= ② 下层：凸起（分界线在动）=================
-    // 底边固定在表面上（直），顶边随高度起伏
+    // ================= ② 下层：凸（固定）=================
     const bulgePath = () => {
       ctx.beginPath();
-      smoothPath(ctx, bulge);
+      ctx.moveTo(0, botPlane);
       ctx.lineTo(w, botPlane);
-      ctx.lineTo(0, botPlane);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
       ctx.closePath();
     };
 
-    // 双阴影：左上白光 → 右下暗影 → 本体
     bulgePath();
     ctx.save();
     ctx.shadowColor = 'rgba(255, 255, 255, 0.98)';
@@ -139,16 +127,17 @@ export default {
     ctx.save();
     bulgePath();
     ctx.clip();
-    const gB = ctx.createLinearGradient(0, botPlane - raiseAmp, 0, botPlane);
+    const gB = ctx.createLinearGradient(0, botPlane, 0, h);
     gB.addColorStop(0, rgba(NEU.accent, 0.04));
-    gB.addColorStop(1, rgba(NEU.accent, 0.2));
+    gB.addColorStop(1, rgba(NEU.accent, 0.20));
     ctx.fillStyle = gB;
     ctx.fillRect(0, 0, w, h);
     ctx.restore();
 
-    // 顶边受光（随起伏）
+    // 顶边受光（直）
     ctx.beginPath();
-    smoothPath(ctx, bulge);
+    ctx.moveTo(0, botPlane);
+    ctx.lineTo(w, botPlane);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.stroke();
