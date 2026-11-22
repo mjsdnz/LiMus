@@ -875,3 +875,8 @@ body {
   display: flex; align-items: center; gap: var(--s2);
 }
 #now-layer:not(:hover) .np-bar-actions { opacity: 1; }
+
+/* 修复：顶部操作栏被 np-grid 覆盖导致点不到（真实点击命中 np-grid）
+   np-bar 提升到独立层，确保 .np-topbar 在其之上 */
+.np-bar { position: relative; z-index: 50; }
+.np-topbar { z-index: 51; }

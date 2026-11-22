@@ -969,17 +969,12 @@ document.addEventListener('keydown', (e) => {
 // ---- 沉浸层：鼠标到窗口顶部才显示窗口控制 ----
 (() => {
   const layer = $('now-layer');
-  const ctl = $('np-winctl');
-  if (!layer || !ctl) return;
-  let hideTimer = null;
+  if (!layer) return;
+  // 鼠标进入顶部热区就一直显示；离开才收起（不再用超时，
+  // 否则"移上去停顿一下看按钮"时它会消失，点不到 —— 用户反馈就是这个）
   layer.addEventListener('mousemove', (e) => {
-    if (e.clientY <= 56) {
-      layer.classList.add('peek');
-      clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => layer.classList.remove('peek'), 2200);
-    } else if (e.clientY > 110) {
-      layer.classList.remove('peek');
-    }
+    if (e.clientY <= 72) layer.classList.add('peek');
+    else if (e.clientY > 120) layer.classList.remove('peek');
   });
   layer.addEventListener('mouseleave', () => layer.classList.remove('peek'));
 })();
