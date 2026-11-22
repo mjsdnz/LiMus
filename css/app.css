@@ -833,3 +833,45 @@ body {
   .np-grid { grid-template-columns: 240px minmax(0, 1fr); }
   #lyrics-current { font-size: 26px; }
 }
+
+/* ================= 沉浸层顶部操作区：统一「移动唤出」 =================
+   之前「收起」常驻、操作按钮 hover 层才显示、窗口键单独在顶部浮现 ——
+   三种时机互相打架。现在整条顶部栏只有一种行为：鼠标到窗口顶部才出现。 */
+.np-bar { padding: 0; height: 0; }        /* 占位交给绝对定位的 .np-topbar */
+
+.np-topbar {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 6;
+  height: 56px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--s4);
+  opacity: 0; transform: translateY(-10px);
+  pointer-events: none;
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+#now-layer.peek .np-topbar { opacity: 1; transform: none; pointer-events: auto; }
+
+.np-top-right { display: flex; align-items: center; gap: var(--s3); }
+.np-winctl {
+  position: static; opacity: 1; transform: none; pointer-events: auto;
+  display: flex; gap: 2px; padding: 3px;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: var(--elev-1);
+}
+.np-winctl .win-btn { width: 30px; height: 28px; }
+
+/* 顶部浮现时给一点背景，保证在封面上也可读 */
+.np-topbar::before {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(10, 11, 15, 0.72), transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* 清掉旧的 .np-bar-actions 绝对定位与 hover 规则，统一由 .np-topbar 控制显隐 */
+.np-bar-actions {
+  position: static; transform: none; opacity: 1;
+  display: flex; align-items: center; gap: var(--s2);
+}
+#now-layer:not(:hover) .np-bar-actions { opacity: 1; }

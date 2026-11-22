@@ -212,20 +212,23 @@
     <div class="np-glow" id="np-glow" aria-hidden="true"></div>
 
     <header class="np-bar">
-      <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
+      <!-- 顶部操作区：默认隐藏，鼠标移到窗口顶部时整体浮现 -->
+      <div id="np-topbar" class="np-topbar" aria-hidden="true">
+        <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
 
-      <!-- 顶层悬停区：显示窗口控制 -->
-      <div id="np-winctl" class="np-winctl" aria-hidden="true">
-        <button id="np-win-min" class="win-btn" title="最小化"><svg class="icon" style="width:14px;height:14px"><use href="#i-min"/></svg></button>
-        <button id="np-win-max" class="win-btn" title="最大化"><svg class="icon" style="width:14px;height:14px"><use href="#i-max"/></svg></button>
-        <button id="np-win-close" class="win-btn win-btn-close" title="关闭"><svg class="icon" style="width:14px;height:14px"><use href="#i-close"/></svg></button>
-      </div>
-
-      <div class="np-bar-actions">
-        <button id="np-viz-btn" class="btn btn-ghost"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span></button>
-        <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
-        <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
-        <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
+        <div class="np-top-right">
+          <div class="np-bar-actions">
+            <button id="np-viz-btn" class="btn btn-ghost"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span></button>
+            <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
+            <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
+            <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
+          </div>
+          <div id="np-winctl" class="np-winctl">
+            <button id="np-win-min" class="win-btn" title="最小化"><svg class="icon" style="width:14px;height:14px"><use href="#i-min"/></svg></button>
+            <button id="np-win-max" class="win-btn" title="最大化"><svg class="icon" style="width:14px;height:14px"><use href="#i-max"/></svg></button>
+            <button id="np-win-close" class="win-btn win-btn-close" title="关闭"><svg class="icon" style="width:14px;height:14px"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
       </div>
     </header>
 
