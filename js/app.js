@@ -944,7 +944,8 @@ function ensureVisualizer() {
       return buf;
     },
   };
-  state.visualizer = new Visualizer(canvas, engineLike, { mode: 'local' });
+  state.visualizer = new Visualizer(canvas, engineLike, { mode: 'local', pluginName: currentVizStyle() });
+  applyVizStyle(currentVizStyle());
   return state.visualizer;
 }
 
@@ -985,6 +986,35 @@ function closeViz() {
 }
 
 function toggleViz() { if (isVizOpen()) closeViz(); else openViz(); }
+
+// 可视化样式切换（循环切换 + 记住上次选择）
+const VIZ_STYLES = [
+  { id: 'surface', label: '粘性面' },
+  { id: 'bars', label: '凹槽柱' },
+  { id: 'wave', label: '浮雕波' },
+  { id: 'circular', label: '环形点' },
+  { id: 'mirror', label: '镜像柱' },
+];
+
+function currentVizStyle() {
+  return localStorage.getItem('limus-viz-style') || 'surface';
+}
+
+function applyVizStyle(id) {
+  const style = VIZ_STYLES.find((s) => s.id === id) || VIZ_STYLES[0];
+  localStorage.setItem('limus-viz-style', style.id);
+  if (state.visualizer) state.visualizer.setPlugin(style.id);
+  const btn = $('np-viz-style');
+  if (btn) btn.querySelector('span').textContent = '样式：' + style.label;
+}
+
+$('np-viz-style')?.addEventListener('click', () => {
+  const cur = currentVizStyle();
+  const idx = VIZ_STYLES.findIndex((s) => s.id === cur);
+  const next = VIZ_STYLES[(idx + 1) % VIZ_STYLES.length];
+  applyVizStyle(next.id);
+  toast('可视化：' + next.label);
+});
 
 $('np-viz-btn')?.addEventListener('click', toggleViz);
 $('viz-close')?.addEventListener('click', closeViz);
