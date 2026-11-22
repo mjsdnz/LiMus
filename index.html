@@ -7,13 +7,13 @@
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
-  <!-- ===== 统一图标集（线性 1.75 stroke，24 网格，currentColor） ===== -->
+  <!-- ===== 图标集：统一 1.75 线性描边 ===== -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></symbol>
-      <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
-      <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 19V5m6 14V9m6 10V4m4 15V8"/></symbol>
       <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5.2 5.2 0 00-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 10-7.4 7.4L12 21l8.8-8a5.2 5.2 0 000-7.4z"/></symbol>
+      <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M19 8v9m0 0l3-2m-3 2l-2-2"/></symbol>
       <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></symbol>
       <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
@@ -21,21 +21,22 @@
       <symbol id="i-next" viewBox="0 0 24 24"><path d="M18 5v14"/><path d="M5 5.5v13L15 12z" fill="currentColor" stroke="none"/></symbol>
       <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9"/><path d="M20 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1h5"/></symbol>
       <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" stroke="none"/><path d="M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 011-1h9"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2M6 7l1 12a1 1 0 001 1h8a1 1 0 001-1l1-12"/></symbol>
-      <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M19 8v9m0 0l3-2m-3 2l-2-2" stroke-linecap="round"/></symbol>
-      <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 007 0l2-2a5 5 0 00-7-7l-1 1"/><path d="M14 11a5 5 0 00-7 0l-2 2a5 5 0 007 7l1-1"/></symbol>
-      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6"/></symbol>
       <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M10 4v6H4M14 20v-6h6M10 10L4 4M14 14l6 6"/></symbol>
+      <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
     </defs>
   </svg>
 
-  <div id="shell">
-    <!-- ---------- 侧边栏 ---------- -->
-    <nav id="sidebar" aria-label="主导航">
+  <div id="app">
+    <!-- ======================= 导航轨 ======================= -->
+    <nav id="rail">
       <div id="brand" title="LiMus">
-        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true">
+        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
           <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#brand-grad)"/>
           <path d="M11 21V12M16 21V9M21 21v-6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
           <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
@@ -44,42 +45,41 @@
         </svg>
       </div>
 
-      <div class="nav-group">
-        <button class="nav-btn active" data-view="search" title="搜索" aria-label="搜索">
-          <svg class="icon"><use href="#i-search"/></svg>
+      <div class="rail-group">
+        <button class="rail-btn active" data-view="search">
+          <svg class="icon"><use href="#i-search"/></svg><span>搜索</span>
         </button>
-        <button class="nav-btn" data-view="now" title="播放中" aria-label="播放中">
-          <svg class="icon"><use href="#i-disc"/></svg>
+        <button class="rail-btn" data-view="favs">
+          <svg class="icon"><use href="#i-library"/></svg><span>音乐库</span>
         </button>
-        <button class="nav-btn" data-view="playlist" title="播放列表" aria-label="播放列表">
-          <svg class="icon"><use href="#i-list"/></svg>
+        <button class="rail-btn" data-view="playlist">
+          <svg class="icon"><use href="#i-queue"/></svg><span>队列</span>
         </button>
-        <button class="nav-btn" data-view="favs" title="收藏夹" aria-label="收藏夹">
-          <svg class="icon"><use href="#i-heart"/></svg>
+        <button class="rail-btn" data-view="settings">
+          <svg class="icon"><use href="#i-settings"/></svg><span>设置</span>
         </button>
       </div>
 
-      <div class="nav-group nav-bottom">
-        <button class="nav-btn" data-view="settings" title="设置" aria-label="设置">
-          <svg class="icon"><use href="#i-settings"/></svg>
-        </button>
+      <div class="rail-bottom" id="rail-account" title="B 站账号">
+        <img id="rail-face" alt="" />
+        <span id="rail-name">未登录</span>
       </div>
     </nav>
 
-    <!-- ---------- 主列 ---------- -->
-    <div id="main-col">
+    <!-- ======================= 主区 ======================= -->
+    <div id="main">
       <header id="topbar">
         <div class="search-field">
           <svg class="icon icon-muted"><use href="#i-search"/></svg>
-          <input id="search-input" type="text" placeholder="搜索歌曲 / 歌手 / UP 主" spellcheck="false" />
+          <input id="search-input" type="text" placeholder="搜索歌曲、歌手或粘贴 B 站链接" spellcheck="false" />
         </div>
 
-        <div class="segmented" id="search-mode" role="tablist" aria-label="搜索模式">
-          <button data-mode="platform" class="active" role="tab" aria-selected="true">平台搜索</button>
-          <button data-mode="bili" role="tab" aria-selected="false">B站直搜</button>
+        <div class="segmented" id="search-mode" role="tablist">
+          <button data-mode="platform" class="active" role="tab">平台</button>
+          <button data-mode="bili" role="tab">B站</button>
         </div>
 
-        <label class="pill-toggle" title="按音乐相关性过滤并排序搜索结果">
+        <label class="pill-toggle" title="按音乐相关性过滤">
           <input type="checkbox" id="music-only" checked />
           <span class="pill-track"><span class="pill-thumb"></span></span>
           <span class="pill-label">仅音乐</span>
@@ -89,72 +89,28 @@
 
         <div class="topbar-spacer"></div>
 
-        <button id="mini-browser-btn" class="btn btn-ghost" title="打开 B 站浏览器，视频页可一键收听">
-          <svg class="icon"><use href="#i-external"/></svg>
-          <span>B站浏览器</span>
+        <button id="mini-browser-btn" class="btn btn-ghost" title="打开 B 站浏览器">
+          <svg class="icon"><use href="#i-external"/></svg><span>B站</span>
         </button>
 
         <div class="win-controls">
-          <button id="win-min" class="win-btn" title="最小化" aria-label="最小化">
-            <svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg>
-          </button>
-          <button id="win-max" class="win-btn" title="最大化 / 还原" aria-label="最大化">
-            <svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>
-          </button>
-          <button id="win-close" class="win-btn win-btn-close" title="关闭" aria-label="关闭">
-            <svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg>
-          </button>
+          <button id="win-min" class="win-btn" title="最小化"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+          <button id="win-max" class="win-btn" title="最大化"><svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+          <button id="win-close" class="win-btn win-btn-close" title="关闭"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg></button>
         </div>
       </header>
 
       <main id="content">
         <section id="view-search" class="view active"></section>
 
-        <!-- 播放中：封面 + 歌词 + 可视化，独占一页 -->
-        <section id="view-now" class="view">
-          <div class="np-glow" id="np-glow" aria-hidden="true"></div>
-          <div class="np-head">
-            <img id="np-cover" alt="" />
-            <div class="np-meta">
-              <div id="np-title">未播放</div>
-              <div id="np-artist">从搜索或 B站浏览器 开始</div>
-              <div class="np-badges" id="np-badges"></div>
-              <div class="np-actions">
-                <button id="np-open-bili" class="btn btn-ghost">
-                  <svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span>
-                </button>
-                <button id="np-copy-bili" class="btn btn-ghost">
-                  <svg class="icon"><use href="#i-link"/></svg><span>复制链接</span>
-                </button>
-                <button id="np-fav" class="btn btn-ghost">
-                  <svg class="icon"><use href="#i-heart"/></svg><span>收藏</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="np-body">
-            <div class="np-lyrics">
-              <div id="lyrics-current">— 还没有播放音乐 —</div>
-              <div id="lyrics-next"></div>
-            </div>
-
-            <div class="np-viz-side" id="viz-side">
-              <canvas id="viz-canvas"></canvas>
-              <button id="viz-expand" class="icon-btn viz-expand" title="全屏可视化" aria-label="全屏可视化">
-                <svg class="icon"><use href="#i-expand"/></svg>
-              </button>
-            </div>
-          </div>
-        </section>
+        <section id="view-favs" class="view"></section>
 
         <section id="view-playlist" class="view"></section>
-        <section id="view-favs" class="view"></section>
 
         <section id="view-settings" class="view">
           <div class="page-head">
-            <h2>设置</h2>
-            <p>登录信息与播放偏好</p>
+            <h1>设置</h1>
+            <p>账号、音质与歌词来源</p>
           </div>
 
           <div class="card">
@@ -163,50 +119,47 @@
               <span class="badge badge-dim" id="login-badge">未登录</span>
             </div>
             <div class="account-row">
-              <img id="login-face" class="account-face" alt="" />
+              <img id="login-face" class="account-face hidden" alt="" />
               <div class="account-main">
                 <div id="login-name">未登录</div>
-                <div id="login-hint" class="field-hint">在应用内登录后自动保存 Cookie，解锁 192kbps+/FLAC、CC 字幕歌词与收藏夹</div>
+                <div id="login-hint" class="field-hint">登录后可解锁高音质、CC 字幕与 B 站收藏夹</div>
               </div>
               <div class="account-actions">
                 <button id="bili-login-btn" class="btn btn-primary">登录 B 站</button>
-                <button id="bili-logout-btn" class="btn btn-ghost hidden">退出登录</button>
+                <button id="bili-logout-btn" class="btn btn-ghost hidden">退出</button>
               </div>
             </div>
-            <details class="manual-cookie">
-              <summary>手动填写 SESSDATA（高级）</summary>
-              <div class="field" style="margin-top: 10px;">
-                <input id="cfg-sessdata" type="password" placeholder="粘贴 SESSDATA" />
-                <p class="field-hint">一般不需要：点「登录 B 站」即可自动获取</p>
-              </div>
-            </details>
           </div>
 
           <div class="card">
-            <div class="card-head"><span class="card-title">播放偏好</span></div>
-            <div class="field">
-              <label for="cfg-quality">音质</label>
-              <select id="cfg-quality">
-                <option value="max">最高（FLAC 优先）</option>
-                <option value="high">高（AAC 192k）</option>
-                <option value="low">低（省流量）</option>
-              </select>
+            <div class="card-head"><span class="card-title">播放</span></div>
+            <div class="field-row">
+              <div class="field">
+                <label for="cfg-quality">音质</label>
+                <select id="cfg-quality">
+                  <option value="max">最高（FLAC 优先）</option>
+                  <option value="high">高（AAC 192k）</option>
+                  <option value="low">低（省流量）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="cfg-lyric">歌词来源</label>
+                <select id="cfg-lyric">
+                  <option value="auto">自动（网络优先）</option>
+                  <option value="cc">仅 CC 字幕</option>
+                  <option value="net">仅网络歌词</option>
+                </select>
+              </div>
             </div>
-            <div class="field">
-              <label for="cfg-cover">封面源</label>
-              <select id="cfg-cover">
-                <option value="auto">自动（网络优先，失败用 B 站）</option>
-                <option value="bili">B 站视频封面</option>
-                <option value="net">音乐平台专辑封面</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfg-lyric">歌词源</label>
-              <select id="cfg-lyric">
-                <option value="auto">自动（网络优先，未匹配用 CC 字幕）</option>
-                <option value="cc">仅 CC 字幕</option>
-                <option value="net">仅网络歌词</option>
-              </select>
+            <div class="field-row">
+              <div class="field">
+                <label for="cfg-cover">封面来源</label>
+                <select id="cfg-cover">
+                  <option value="auto">自动（网络优先，失败用 B 站）</option>
+                  <option value="bili">B 站视频封面</option>
+                  <option value="net">音乐平台专辑封面</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -217,46 +170,75 @@
       </main>
     </div>
 
-    <!-- ---------- 播放条 ---------- -->
-    <footer id="player-bar">
-      <div id="now-playing" title="打开播放中">
-        <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231F232D'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
-        <div id="track-info">
+    <!-- ======================= 播放坞 ======================= -->
+    <footer id="dock">
+      <div id="dock-track" title="打开播放视图">
+        <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231B1E26'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+        <div class="dock-meta">
           <div id="track-title">未播放</div>
-          <div id="track-artist">从搜索或 B站浏览器 开始</div>
+          <div id="track-artist">从搜索开始，或打开 B站</div>
         </div>
       </div>
 
-      <div id="transport">
-        <div id="controls">
-          <button id="btn-prev" class="icon-btn" title="上一首" aria-label="上一首">
-            <svg class="icon"><use href="#i-prev"/></svg>
-          </button>
-          <button id="btn-play" class="icon-btn icon-btn-primary" title="播放/暂停" aria-label="播放">
-            <svg class="icon"><use href="#i-play"/></svg>
-          </button>
-          <button id="btn-next" class="icon-btn" title="下一首" aria-label="下一首">
-            <svg class="icon"><use href="#i-next"/></svg>
-          </button>
-        </div>
-        <div id="progress-zone">
-          <span id="time-cur">0:00</span>
-          <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
-          <span id="time-total">0:00</span>
-        </div>
+      <div id="dock-controls">
+        <button id="btn-prev" class="icon-btn" title="上一首"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button id="btn-play" class="icon-btn icon-btn-primary" title="播放/暂停"><svg class="icon"><use href="#i-play"/></svg></button>
+        <button id="btn-next" class="icon-btn" title="下一首"><svg class="icon"><use href="#i-next"/></svg></button>
       </div>
 
-      <div id="player-actions">
+      <div id="dock-progress">
+        <span id="time-cur">0:00</span>
+        <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+        <span id="time-total">0:00</span>
+      </div>
+
+      <div id="dock-actions">
         <div class="volume-wrap">
           <svg class="icon icon-muted"><use href="#i-volume"/></svg>
           <input id="volume" type="range" min="0" max="100" value="100" aria-label="音量" />
         </div>
+        <button id="dock-fav" class="icon-btn" title="收藏到本地"><svg class="icon"><use href="#i-heart"/></svg></button>
+        <button id="dock-expand" class="icon-btn" title="播放视图"><svg class="icon"><use href="#i-chevron-down"/></svg></button>
       </div>
     </footer>
   </div>
 
+  <!-- ======================= 播放视图（沉浸层） ======================= -->
+  <section id="now-layer" aria-hidden="true">
+    <div class="np-glow" id="np-glow" aria-hidden="true"></div>
+
+    <header class="np-bar">
+      <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
+      <div class="np-bar-actions">
+        <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
+        <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
+        <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
+      </div>
+    </header>
+
+    <div class="np-grid">
+      <aside class="np-side">
+        <img id="np-cover" alt="" />
+        <div id="np-title">未播放</div>
+        <div id="np-artist"></div>
+        <div class="np-badges" id="np-badges"></div>
+      </aside>
+
+      <div class="np-lyrics">
+        <div id="lyrics-current">— 还没有播放音乐 —</div>
+        <div id="lyrics-next"></div>
+      </div>
+
+      <div class="np-viz-side" id="viz-side">
+        <canvas id="viz-canvas"></canvas>
+        <button id="viz-expand" class="viz-expand" title="全屏可视化">
+          <svg class="icon"><use href="#i-expand"/></svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
   <div id="toast" class="hidden"></div>
-  <!-- 右键菜单（通用容器） -->
   <div id="context-menu" class="hidden" role="menu"></div>
   <audio id="audio"></audio>
   <script type="module" src="js/app.js"></script>

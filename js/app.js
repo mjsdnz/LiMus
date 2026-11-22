@@ -113,21 +113,38 @@ function switchView(name) {
   state.view = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${name}`).classList.add('active');
-  document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
-  // 切页回到顶部（否则沿用上一页滚动位置，标题被顶栏裁掉）
+  document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
   const c = $('content');
-  if (c) c.scrollTop = 0;
-  // 可视化只属于「播放中」页面：进入则启动，离开则停止（不再和列表抢空间）
-  if (name === 'now') {
-    const cur = state.queue[state.index];
-    if (cur) paintNowPlaying(cur);
-    refreshNpFavBtn();
-    startVisualizer();
-  } else {
-    stopVisualizer();
-    collapseViz();
-  }
+  if (c) c.scrollTop = 0;           // 切页回顶部，避免沿用上一页滚动位置
   hideContextMenu();
+}
+
+// ---------------------------------------------------------------------------
+// 播放视图（沉浸层）：从播放坞升起，Esc / 收起按钮关闭
+// ---------------------------------------------------------------------------
+function openNow() {
+  const layer = $('now-layer');
+  if (!layer) return;
+  const cur = state.queue[state.index];
+  if (cur) paintNowPlaying(cur);
+  refreshNpFavBtn();
+  layer.classList.add('open');
+  layer.setAttribute('aria-hidden', 'false');
+  startVisualizer();
+}
+
+function closeNow() {
+  const layer = $('now-layer');
+  if (!layer) return;
+  layer.classList.remove('open');
+  layer.setAttribute('aria-hidden', 'true');
+  stopVisualizer();
+  collapseViz();
+}
+
+function isNowOpen() {
+  const layer = $('now-layer');
+  return !!layer && layer.classList.contains('open');
 }
 
 // ---------------------------------------------------------------------------
@@ -387,14 +404,14 @@ $('progress').addEventListener('input', () => {
   if (dur) {
     const target = (Number($('progress').value) / 1000) * dur;
     $('time-cur').textContent = fmtTime(target);
-    $('progress-zone').classList.add('dragging');
+    $('dock-progress').classList.add('dragging');
   }
 });
 $('progress').addEventListener('change', () => {
   const dur = source.duration;
   if (dur) source.seek((Number($('progress').value) / 1000) * dur);
   seeking = false;
-  $('progress-zone').classList.remove('dragging');
+  $('dock-progress').classList.remove('dragging');
 });
 
 // 播放/暂停图标切换（SVG sprite）
@@ -429,7 +446,12 @@ if (volumeEl) {
 }
 
 // 点播放条左侧（封面/歌名）→ 打开「播放中」页面
-$('now-playing').addEventListener('click', () => switchView('now'));
+$('dock-track').addEventListener('click', () => openNow());
+$('dock-expand').addEventListener('click', () => openNow());
+$('dock-fav').addEventListener('click', () => {
+  const cur = state.queue[state.index];
+  if (cur) toggleLocalFav(cur);
+});
 
 function nextTrack() {
   if (state.index < state.queue.length - 1) playIndex(state.index + 1);
@@ -563,7 +585,7 @@ function renderSourceResults() {
     row.dataset.bvid = track.bvid;
     row.innerHTML = `
       <img class="result-cover" alt="" />
-      <div><div class="result-title">${esc(track.title)}</div>
+      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
         <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${relevanceHtml(track)}
@@ -607,7 +629,7 @@ function renderSearchResults() {
     row.dataset.bvid = track.bvid;
     row.innerHTML = `
       <img class="result-cover" alt="" />
-      <div><div class="result-title">${esc(track.title)}</div>
+      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
         <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${relevanceHtml(track)}
@@ -636,9 +658,9 @@ function markPlayingRow(bvid) {
 // ---------------------------------------------------------------------------
 function updatePlaylistView() {
   const wrap = $('view-playlist');
-  wrap.innerHTML = `<h2>播放列表（${state.queue.length}）</h2>`;
+  wrap.innerHTML = `<div class="page-head"><h1>队列</h1><p>${state.queue.length} 首 · 当前第 ${state.index + 1} 首</p></div>`;
   if (!state.queue.length) {
-    wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">队列空空，去搜索或从B站浏览器「收听」吧</div>');
+    wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">队列是空的<br/>去搜索歌曲，或在 B站浏览器里点「收听此视频」</div>');
     return;
   }
   state.queue.forEach((t, i) => {
@@ -648,7 +670,7 @@ function updatePlaylistView() {
     row.dataset.bvid = t.bvid || '';
     row.innerHTML = `
       <img class="result-cover" alt="" />
-      <div><div class="result-title">${esc(t.title)}</div>
+      <div class="row-main"><div class="result-title">${esc(t.title)}</div>
         <div class="result-up">${esc(t.artistText)}</div></div>
       <span class="result-dur">${fmtTime(t.duration)}</span>
       ${badgeHtml(t.confidence)}
@@ -695,7 +717,7 @@ async function loadFavsView() {
 // ---- 本地收藏 ----
 function renderLocalFavs() {
   const wrap = $('view-favs');
-  wrap.innerHTML = favTabsHtml();
+  wrap.innerHTML = `<div class="page-head"><h1>音乐库</h1><p>本地收藏与 B 站收藏夹分立，互不影响</p></div>` + favTabsHtml();
   bindFavTabs();
   if (!state.localFavs.length) {
     wrap.insertAdjacentHTML('beforeend',
@@ -722,7 +744,7 @@ function renderLocalFavs() {
     row.dataset.bvid = track.bvid;
     row.innerHTML = `
       <img class="result-cover" alt="" />
-      <div><div class="result-title">${esc(track.title)}</div>
+      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
         <div class="result-up">${esc(track.artistText)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${badgeHtml(track.confidence)}
@@ -810,7 +832,7 @@ async function openFavFolder(folder) {
     row.dataset.bvid = track.bvid;
     row.innerHTML = `
       <img class="result-cover" alt="" />
-      <div><div class="result-title">${esc(track.title)}</div>
+      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
         <div class="result-up">${esc(track.artistText)}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${badgeHtml(track.confidence)}
@@ -842,13 +864,22 @@ function isLocalFav(bvid) {
 }
 
 function refreshNpFavBtn() {
-  const btn = $('np-fav');
   const cur = state.queue[state.index];
-  if (!btn) return;
-  const faved = cur && isLocalFav(cur.bvid);
-  btn.innerHTML = `<svg class="icon"><use href="#i-heart"/></svg><span>${faved ? '已收藏' : '收藏'}</span>`;
-  btn.classList.toggle('btn-primary', !!faved);
-  btn.classList.toggle('btn-ghost', !faved);
+  const faved = !!(cur && isLocalFav(cur.bvid));
+
+  // 沉浸层按钮
+  const btn = $('np-fav');
+  if (btn) {
+    btn.innerHTML = `<svg class="icon"><use href="#i-heart"/></svg><span>${faved ? '已收藏' : '收藏'}</span>`;
+    btn.classList.toggle('btn-primary', faved);
+    btn.classList.toggle('btn-ghost', !faved);
+  }
+  // 播放坞的心形：实心/描边切换
+  const dockFav = $('dock-fav');
+  if (dockFav) {
+    dockFav.style.color = faved ? 'var(--danger)' : '';
+    dockFav.title = faved ? '已收藏到本地（点击取消）' : '收藏到本地';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -872,7 +903,8 @@ function ensureVisualizer() {
 }
 
 function startVisualizer() {
-  if (state.view !== 'now') return;
+  // 沉浸层打开时启动（不再是独立 view，别再用 view 判断）
+  if (!isNowOpen()) return;
   const viz = ensureVisualizer();
   if (viz) viz.start();
 }
@@ -882,7 +914,7 @@ function stopVisualizer() {
 }
 
 // 播放/暂停联动可视化（只在播放中页面运行时生效）
-source.on('play', () => { if (state.view === 'now') startVisualizer(); });
+source.on('play', () => { if (isNowOpen()) startVisualizer(); });
 source.on('pause', () => stopVisualizer());
 
 // ---- 可视化全屏覆盖 ----
@@ -911,9 +943,9 @@ vizExpandBtn?.addEventListener('click', (e) => {
 });
 // Esc 退出全屏
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && vizSide && vizSide.classList.contains('expanded')) {
-    setVizExpanded(false);
-  }
+  if (e.key !== 'Escape') return;
+  if (vizSide && vizSide.classList.contains('expanded')) { setVizExpanded(false); return; }
+  if (isNowOpen()) closeNow();
 });
 
 // ---------------------------------------------------------------------------
@@ -945,11 +977,12 @@ api.onListenCurrent(async (bvid) => {
 // ---------------------------------------------------------------------------
 // 设置视图
 // ---------------------------------------------------------------------------
+/** 设置页回填（新结构去掉了手动 SESSDATA 输入，字段缺失时跳过） */
 function fillSettings() {
-  $('cfg-sessdata').value = '';   // 明文 Cookie 不回传界面
-  $('cfg-cover').value = config.coverSource || 'auto';
-  $('cfg-quality').value = config.audioQuality || 'max';
-  $('cfg-lyric').value = config.lyricSource || 'auto';
+  const set = (id, v) => { const el = $(id); if (el) el.value = v; };
+  set('cfg-cover', config.coverSource || 'auto');
+  set('cfg-quality', config.audioQuality || 'max');
+  set('cfg-lyric', config.lyricSource || 'auto');
 }
 $('cfg-save').addEventListener('click', async () => {
   const patch = {
@@ -983,13 +1016,27 @@ function renderAccount(info = {}) {
   }
   const face = $('login-face');
   if (face) {
-    if (loggedIn && info.face) { face.src = info.face.replace(/^http:/, 'https:'); face.classList.add('show'); }
-    else { face.removeAttribute('src'); face.classList.remove('show'); }
+    const url = loggedIn ? (state.accountFace || '') : '';
+    if (url) { face.src = url; face.classList.remove('hidden'); }
+    else { face.removeAttribute('src'); face.classList.add('hidden'); }
   }
   const loginBtn = $('bili-login-btn');
   const logoutBtn = $('bili-logout-btn');
   if (loginBtn) loginBtn.classList.toggle('hidden', loggedIn);
   if (logoutBtn) logoutBtn.classList.toggle('hidden', !loggedIn);
+
+  if (info.face) state.accountFace = info.face.replace(/^http:/, 'https:');
+  const faceUrl = state.accountFace || (info.face ? String(info.face).replace(/^http:/, 'https:') : '');
+
+  // 导航轨底部账号块
+  const railName = $('rail-name');
+  if (railName) railName.textContent = loggedIn ? (info.uname || '已登录') : '未登录';
+  const railFace = $('rail-face');
+  if (railFace) {
+    const url = loggedIn ? (state.accountFace || '') : '';
+    if (url) { railFace.src = url; railFace.classList.add('show'); }
+    else { railFace.removeAttribute('src'); railFace.classList.remove('show'); }
+  }
 }
 
 function updateLoginBadge() { renderAccount({ loggedIn: !!config.hasSession }); }
@@ -1182,12 +1229,12 @@ document.addEventListener('contextmenu', (e) => {
     ]);
     return;
   }
-  if (e.target.closest('#now-playing')) {
+  if (e.target.closest('#dock')) {
     e.preventDefault();
     const track = state.queue[state.index];
     if (!track) return;
     showContextMenu(e.clientX, e.clientY, [
-      { label: '打开播放中', icon: 'i-disc', action: () => switchView('now') },
+      { label: '打开播放视图', icon: 'i-disc', action: () => openNow() },
       { label: '下一首播放', icon: 'i-queue', action: () => queueNext(track) },
       { sep: true },
       { label: '复制歌名', icon: 'i-copy', action: () => copyText(track.title) },
@@ -1218,12 +1265,16 @@ $('np-fav')?.addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 // 事件绑定与初始化
 // ---------------------------------------------------------------------------
-document.querySelectorAll('.nav-btn').forEach((b) =>
+document.querySelectorAll('.rail-btn').forEach((b) =>
   b.addEventListener('click', () => {
+    closeNow();
     switchView(b.dataset.view);
     if (b.dataset.view === 'favs') loadFavsView();
     if (b.dataset.view === 'playlist') updatePlaylistView();
   }));
+
+// 沉浸层：收起按钮 / 点击空白处 / Esc
+$('np-close')?.addEventListener('click', closeNow);
 $('search-btn').addEventListener('click', doSearch);
 
 // 搜索模式切换（平台两级 / B站直搜）
@@ -1242,6 +1293,29 @@ document.querySelectorAll('#search-mode button').forEach((b) => {
 });
 $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
+
+// 全局快捷键（输入框内不劫持）
+document.addEventListener('keydown', (e) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (typing) return;
+  if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); return; }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const dur = source.duration;
+    if (!dur) return;
+    e.preventDefault();
+    const delta = e.key === 'ArrowLeft' ? -5 : 5;
+    source.seek(Math.max(0, Math.min(dur, source.currentTime + delta)));
+    return;
+  }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    const el = $('volume');
+    if (!el) return;
+    const next = Math.max(0, Math.min(100, Number(el.value) + (e.key === 'ArrowUp' ? 5 : -5)));
+    el.value = String(next);
+    source.setVolume(next / 100);
+  }
+});
 
 // 无边框窗口：自绘标题栏按钮 + 双击顶栏最大化
 $('win-min')?.addEventListener('click', () => api.appWindow.minimize());
