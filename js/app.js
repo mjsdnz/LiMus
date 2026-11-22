@@ -142,12 +142,25 @@ async function startTrack(track) {
   saveQueue();
 
   try {
-    await source.load(track);
+    await source.load(track, config.audioQuality);
     await source.play();
     setPlayBtn(true);
   } catch (e) {
-    toast(e.message || '播放失败');
-    return;
+    // 高音质（FLAC）解码失败自动降级重试一次（compat 强制 AAC 64k，兼容性最好）
+    if (config.audioQuality === 'max') {
+      try {
+        await source.load(track, 'compat');
+        await source.play();
+        setPlayBtn(true);
+        toast('该音频高音质解码失败，已降级播放');
+      } catch (e2) {
+        toast(e2.message || '播放失败');
+        return;
+      }
+    } else {
+      toast(e.message || '播放失败');
+      return;
+    }
   }
 
   setupLyrics(track); // 先清空歌词，匹配后再填充

@@ -165,19 +165,20 @@ async function view(bvid) {
 
 /**
  * 取纯音频播放地址（DASH）。
- * 音质 id：30251/30250 杜比 > 30280 FLAC > 30232 192k > 30216 64k
- * 未登录只能拿到 64/128k。返回 { audioUrl, qualityId, size }
+ * 音质 id：30251/30250 杜比 > 30280 FLAC > 30232 192k AAC > 30216 64k
+ * quality: 'max'（默认，FLAC 优先，需登录才拿得到）| 'high'（AAC 192k）| 'compat'（兼容优先 AAC）
  */
-async function playurl(bvid, cid) {
+async function playurl(bvid, cid, quality = 'max') {
   const params = await _wbiSign({ bvid, cid, fnval: 16, qn: 0, fourk: 1 });
   const j = await _get('https://api.bilibili.com/x/player/wbi/playurl', { params });
   const dash = j.data?.dash;
   if (!dash || !Array.isArray(dash.audio) || !dash.audio.length) {
     throw new Error('无 DASH 音频流（可能需要登录或视频格式不支持）');
   }
-  // 播放兼容性优先 AAC（fMP4 AAC Chromium 原生解码最稳）；
-  // FLAC/杜比留待设置里显式开启 hi-res 时再优先（Phase 3）
-  const PREF = [30232, 30280, 30250, 30251, 30216];
+  // 不同档位的优先序列（都不命中时按 id 降序兜底）
+  const PREF = quality === 'high' ? [30232, 30216]
+    : quality === 'compat' ? [30216, 30232]
+    : [30280, 30232, 30250, 30251, 30216];   // max：FLAC 优先（fMP4 FLAC Chromium 可解码）
   const byId = new Map(dash.audio.map(a => [a.id, a]));
   let best = null;
   for (const id of PREF) {
@@ -351,7 +352,7 @@ function _lrcTime(sec) {
 const handlers = {
   biliSearch: ({ keyword, page }) => search(keyword, page),
   biliView: ({ bvid }) => view(bvid),
-  biliPlayurl: ({ bvid, cid }) => playurl(bvid, cid),
+  biliPlayurl: ({ bvid, cid, quality }) => playurl(bvid, cid, quality),
   biliSubtitle: ({ bvid, cid }) => subtitle(bvid, cid),
   biliFavList: ({ metaId, page }) => favList(metaId, page),
   biliStatus: () => ({ loggedIn: isLoggedIn() }),

@@ -29,8 +29,12 @@ export class BiliSource {
     });
   }
 
-  /** 加载轨道：cid 缺失（搜索结果没有）先取 view 补全；audioUrl 缺失再取播放地址 */
-  async load(track) {
+  /**
+   * 加载轨道：cid 缺失（搜索结果没有）先取 view 补全；audioUrl 缺失再取播放地址。
+   * @param {object} track
+   * @param {string} [quality] 'max'|'high'|'compat'（来自设置页 audioQuality）
+   */
+  async load(track, quality) {
     if (!track.cid) {
       const v = await window.biliAPI.view(track.bvid);
       if (!v.ok) throw new Error(v.error || '获取视频信息失败');
@@ -39,7 +43,7 @@ export class BiliSource {
     }
     let url = track.audioUrl;
     if (!url) {
-      const res = await window.biliAPI.playurl(track.bvid, track.cid);
+      const res = await window.biliAPI.playurl(track.bvid, track.cid, quality || 'max');
       if (!res.ok) throw new Error(res.error || '获取播放地址失败');
       url = res.data.audioUrl;
       if (res.data.quality) track.quality = res.data.quality;
