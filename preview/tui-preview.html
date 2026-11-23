@@ -103,6 +103,7 @@
   .pane.focused > .title { color: var(--accent); }
 
   .pane-body { flex: 1; min-height: 0; overflow: hidden; padding: 12px 10px 8px; }
+  #list { }
 
   /* ---- 顶栏 / 状态栏 ---- */
   .bar {
@@ -228,6 +229,33 @@
   }
   .hlp { color: var(--fg-faint); font-size: 11px; }
   a { color: var(--accent); text-decoration: none; }
+
+  /* ==========================================================================
+     鼠标交互：TUI 里 hover / active 只能用「变亮 + 下划线 + 反色」，
+     不能用阴影、圆角或渐变（那会立刻离开这套语言）
+     ========================================================================== */
+  .nav-item, .list .row, .queue-line, .ctrl span, .search-row .hlp, #palette { cursor: pointer; }
+  .nav-item:hover, .list .row:hover { background: var(--line); }
+  .list .row.sel:hover { background: var(--fg); }
+  .nav-item:hover { color: var(--fg); }
+  .ctrl span:hover { color: var(--accent); text-decoration: underline; }
+  #palette:hover { text-decoration: underline; }
+  .hlp, .bar .k { user-select: none; }
+
+  /* 面板本身可点击获取焦点 */
+  .pane { cursor: default; }
+  .pane-body { cursor: text; }
+  .list, .nav-item { cursor: pointer; }
+
+  /* 可滚动列表：窄方角滚动条，字符感 */
+  .list-wrap { height: 100%; overflow-y: auto; overflow-x: hidden; }
+  .list-wrap::-webkit-scrollbar { width: 5px; }
+  .list-wrap::-webkit-scrollbar-track { background: transparent; }
+  .list-wrap::-webkit-scrollbar-thumb { background: var(--fg-faint); border-radius: 0; }
+  .list-wrap::-webkit-scrollbar-thumb:hover { background: var(--fg-dim); }
+
+  /* 点击反馈：按下时边框内缩（不用 transform，保持锐利） */
+  .btn-like:active { color: var(--accent); }
 </style>
 </head>
 <body data-palette="default">
@@ -275,7 +303,7 @@
             <span class="spacer"></span>
             <span class="hlp">/ 编辑</span>
           </div>
-          <div class="list" id="list"></div>
+          <div class="list-wrap"><div class="list" id="list"></div></div>
         </div>
       </section>
 
@@ -325,6 +353,7 @@
     <span class="key">/</span><span class="k">搜索</span>
     <span class="key">TAB</span><span class="k">切换面板</span>
     <span class="key">C</span><span class="k">换调色板</span>
+    <span class="key">鼠标</span><span class="k">点击选中 · 双击播放 · 滚轮滚动</span>
     <span class="spacer"></span>
     <span class="k">字体 Departure Mono (OFL)</span>
   </div>
@@ -373,7 +402,7 @@ const SONGS = [
 ];
 const listEl = document.getElementById('list');
 listEl.innerHTML = SONGS.map(([name, artist, dur], i) => `
-  <div class="row ${i === 0 ? 'sel playing' : ''}">
+  <div class="row ${i === 0 ? 'sel playing' : ''}" data-i="${i}">
     <span class="idx">${String(i + 1).padStart(2, '0')}</span>
     <span class="name">${name}</span>
     <span class="artist">${artist}</span>
@@ -393,6 +422,7 @@ const art = [
 ];
 document.getElementById('coverArt').textContent = art.join('\n');
 
+
 /* ---------- 键盘：TAB 切面板，↑↓ 选行，C 换调色板 ---------- */
 const panes = [...document.querySelectorAll('.pane')];
 let paneIdx = 0, rowIdx = 0;
@@ -401,6 +431,110 @@ const PALETTES = ['default', 'amber', 'green'];
 let palIdx = Math.max(0, PALETTES.indexOf(new URLSearchParams(location.search).get('pal') || 'default'));
 document.body.dataset.palette = PALETTES[palIdx];
 document.getElementById('palette').textContent = PALETTES[palIdx].toUpperCase();
+
+/* ==========================================================================
+   鼠标交互
+   · 点击面板 → 该面板获得焦点（与 TAB 等价）
+   · 点击行 → 选中；双击 → 播放并更新「正在播放」
+   · 点击导航项 → 选中并切换右侧标题（示意）
+   · 点击进度条 → seek（按点击位置算比例）
+   · 滚轮 → 列表滚动（原生滚动条已加）
+   ========================================================================== */
+
+/** 面板焦点：点击哪里，焦点到哪里 */
+panes.forEach((pane) => {
+  pane.addEventListener('mousedown', (e) => {
+    // 点击按钮/行时不抢焦点归属（它们自己会处理）
+    paneIdx = panes.indexOf(pane);
+    paint();
+  });
+});
+
+/** 列表：单击选中，双击播放 */
+const listWrap = document.querySelector('.list-wrap');
+listEl.addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  rowIdx = Number(row.dataset.i);
+  paneIdx = panes.findIndex(p => p.dataset.pane === 'list');
+  paint();
+});
+listEl.addEventListener('dblclick', (e) => {
+  const row = e.target.closest('.row');
+  if (!row) return;
+  playIndex(Number(row.dataset.i));
+});
+
+/** 播放：更新「正在播放」面板 */
+function playIndex(i) {
+  const [name, artist, dur] = SONGS[i];
+  document.getElementById('nowTitle').textContent = name;
+  document.getElementById('nowArtist').textContent = artist + ' · 叶惠美';
+  document.querySelector('.prog span:first-child').textContent = '0:00';
+  document.querySelector('.prog span:last-child').textContent = dur;
+  document.querySelector('.prog .track').style.setProperty('--p', '0%');
+  // 列表里的 ▶ 标记跟着走
+  rows().forEach((r, k) => {
+    r.classList.toggle('playing', k === i);
+    r.classList.toggle('sel', k === i);
+  });
+  rowIdx = i;
+  playing = true;
+  setPlayGlyph();
+  paint();
+}
+
+/** 播放/暂停 glyph */
+let playing = true;
+function setPlayGlyph() {
+  const btn = document.querySelector('.ctrl b');
+  if (btn) btn.textContent = playing ? '⏸' : '▶';
+}
+
+/** 上一首 / 下一首 / 播放暂停 */
+document.querySelectorAll('.ctrl span').forEach((el) => {
+  const g = el.textContent.trim();
+  if (g === '⏮') el.addEventListener('click', () => playIndex(Math.max(0, rowIdx - 1)));
+  if (g === '⏭') el.addEventListener('click', () => playIndex(Math.min(SONGS.length - 1, rowIdx + 1)));
+  if (g === '♪' || g === '♥') el.addEventListener('click', () => {
+    el.style.color = el.style.color ? '' : 'var(--accent)';
+  });
+});
+document.querySelector('.ctrl b').addEventListener('click', () => {
+  playing = !playing; setPlayGlyph();
+});
+
+/** 进度条点击 seek */
+document.querySelector('.prog .track').addEventListener('click', (e) => {
+  const r = e.currentTarget.getBoundingClientRect();
+  const p = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+  e.currentTarget.style.setProperty('--p', (p * 100).toFixed(1) + '%');
+  const [,, dur] = SONGS[rowIdx] || SONGS[0];
+  const [m, s] = dur.split(':').map(Number);
+  const total = m * 60 + s;
+  const cur = Math.round(total * p);
+  document.querySelector('.prog span:first-child').textContent =
+    Math.floor(cur / 60) + ':' + String(cur % 60).padStart(2, '0');
+});
+
+/** 导航项点击 */
+document.querySelectorAll('.nav-item').forEach((el, i) => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('sel'));
+    el.classList.add('sel');
+    const titles = ['搜索结果', '音乐库', '队列', '设置'];
+    document.querySelector('[data-pane="list"] .title').textContent =
+      titles[i] + (i === 0 ? ' · 30 首' : '');
+  });
+});
+
+/** 点顶栏调色板也能换 */
+document.getElementById('palette').addEventListener('click', () => {
+  palIdx = (palIdx + 1) % PALETTES.length;
+  document.body.dataset.palette = PALETTES[palIdx];
+  document.getElementById('palette').textContent = PALETTES[palIdx].toUpperCase();
+});
+
 
 function paint() {
   panes.forEach((p, i) => p.classList.toggle('focused', i === paneIdx));
@@ -419,6 +553,12 @@ document.addEventListener('keydown', (e) => {
   } else if (e.key === 'ArrowUp' && panes[paneIdx].dataset.pane === 'list') {
     e.preventDefault();
     rowIdx = Math.max(0, rowIdx - 1); paint();
+  } else if (e.key === 'Enter' && panes[paneIdx].dataset.pane === 'list') {
+    e.preventDefault();
+    playIndex(rowIdx);
+  } else if (e.key === ' ') {
+    e.preventDefault();
+    playing = !playing; setPlayGlyph();
   } else if (e.key === 'c' || e.key === 'C') {
     palIdx = (palIdx + 1) % PALETTES.length;
     document.body.dataset.palette = PALETTES[palIdx];
