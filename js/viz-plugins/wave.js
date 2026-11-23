@@ -9,9 +9,21 @@ import { PALETTE, rgba, rmsAlpha, monotonePath } from './theme.js';
 
 export default {
   name: 'wave',
+  params: {
+    'wave.amp':   { label: '振幅',   min: 0.05, max: 0.6, step: 0.01, def: 0.30 },
+    'wave.line':  { label: '线宽',   min: 0.5,  max: 10,  step: 0.1,  def: 4 },
+  },
   description: '新拟物波形',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
@@ -29,7 +41,7 @@ export default {
     for (let i = 0; i < n; i++) {
       const x = padX + (i / (n - 1)) * usableW;
       const v = Math.max(0, Math.min(1, smoothValues[i]));
-      pts.push({ x, y: mid - v * usableH * 0.5 });
+      pts.push({ x, y: mid - v * usableH * P('wave.amp') * 1.6 });
     }
 
     ctx.save();
@@ -53,9 +65,9 @@ export default {
       ctx.lineWidth = lw;
       ctx.stroke();
     };
-    draw(2.5 * scale, 'rgba(176, 181, 189, 1)', 7 * scale);   // 暗影
-    draw(-2.5 * scale, 'rgba(255, 255, 255, 1)', 7 * scale);  // 高光
-    draw(0, rgba(PALETTE.blue, 1), 4 * scale);            // 主体
+    draw(2.5 * scale, 'rgba(176, 181, 189, 1)', (P('wave.line') + 3) * scale);   // 暗影
+    draw(-2.5 * scale, 'rgba(255, 255, 255, 1)', (P('wave.line') + 3) * scale);  // 高光
+    draw(0, rgba(PALETTE.blue, 1), P('wave.line') * scale);            // 主体
 
     // 中线（极淡凹槽）
     ctx.beginPath();

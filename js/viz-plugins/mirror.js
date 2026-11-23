@@ -10,9 +10,21 @@ import { NEU, neuGroove, neuRaised } from './theme.js';
 
 export default {
   name: 'mirror',
+  params: {
+    'mirror.width': { label: '柱宽占比', min: 0.2, max: 0.95, step: 0.01, def: 0.58 },
+    'mirror.amp':   { label: '高度占比', min: 0.1, max: 0.48, step: 0.01, def: 0.45 },
+  },
   description: '新拟物镜像',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
@@ -24,10 +36,10 @@ export default {
     const padX = 20 * scale;
     const usableW = w - padX * 2;
     const mid = h / 2;
-    const maxH = h / 2 - 36 * scale;
+    const maxH = h * P('mirror.amp');
 
     const step = usableW / n;
-    const barW = Math.max(6 * scale, Math.min(18 * scale, step * 0.58));
+    const barW = Math.max(4 * scale, Math.min(40 * scale, step * P('mirror.width')));
     const r = barW / 2;
 
     ctx.save();

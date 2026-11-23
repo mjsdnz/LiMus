@@ -6,7 +6,7 @@ import { parseTitle } from './bilibili/title-parser.js';
 import { matchMusic } from './bilibili/matcher.js';
 import { rankMusicResults } from './bilibili/relevance.js';
 import { BiliSource } from './bili-source.js';
-import { Visualizer } from './visualizer.js';
+import { Visualizer, DEFAULT_PARAMS } from './visualizer.js';
 import { LyricsEngine } from './lyrics-engine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -1105,18 +1105,94 @@ function toggleVizMenu(force) {
 // ---------------------------------------------------------------------------
 // 可视化调试台：分析算法 / 动态包络 / 图形样式 三者独立切换
 // ---------------------------------------------------------------------------
-function renderVizLab() {
+// 插件自带的参数声明（与 viz-plugins/*.js 里的 params 对应）
+const PLUGIN_PARAMS = {
+  surface: { 'surface.amp': ['振幅', 0.05, 0.6, 0.01], 'surface.gap': ['上下间距', 0.05, 0.45, 0.01], 'surface.sigma': ['平滑核宽', 0.6, 4, 0.05], 'surface.line': ['线宽', 0.5, 6, 0.1] },
+  bars: { 'bars.width': ['柱宽占比', 0.2, 0.95, 0.01], 'bars.pad': ['上下留白', 0, 0.15, 0.005], 'bars.gravity': ['峰值下落', 0, 0.05, 0.001] },
+  wave: { 'wave.amp': ['振幅', 0.05, 0.6, 0.01], 'wave.line': ['线宽', 0.5, 10, 0.1] },
+  circular: { 'circular.radius': ['半径占比', 0.15, 0.48, 0.01], 'circular.dot': ['点大小', 0.3, 3, 0.05] },
+  mirror: { 'mirror.width': ['柱宽占比', 0.2, 0.95, 0.01], 'mirror.amp': ['高度占比', 0.1, 0.48, 0.01] },
+  oscilloscope: { 'osc.amp': ['振幅', 0.05, 0.5, 0.01], 'osc.gain': ['增益上限', 1, 400, 1], 'osc.line': ['线宽', 0.5, 10, 0.1] },
+  lissajous: { 'lj.radius': ['半径占比', 0.1, 0.5, 0.01], 'lj.gain': ['增益上限', 1, 400, 1], 'lj.window': ['采样窗口', 64, 1024, 32] },
+};
+// 算法 / 动态 对应的参数组
+const MAP_PARAMS = {
+  linear: [],
+  log: ['map.fMin', 'map.fMax', 'map.power', 'map.tilt'],
+  adaptive: ['map.noise', 'map.hiUp', 'map.hiDown', 'map.power', 'map.tilt'],
+  pink: ['map.noise', 'map.hiUp', 'map.hiDown', 'map.power', 'map.pinkGain'],
+};
+const ENV_PARAMS = {
+  lerp: ['env.attack', 'env.decay'],
+  asym: ['env.attack', 'env.decay'],
+  peak: ['env.attack', 'env.decay', 'env.gravity'],
+};
+// 参数显示名与范围
+const PARAM_META = {
+  'map.fMin': ['下限频率', 20, 500, 10],
+  'map.fMax': ['上限频率', 1000, 20000, 500],
+  'map.noise': ['噪声阈值', 0, 60, 1],
+  'map.hiUp': ['带宽扩张', 0.01, 1, 0.01],
+  'map.hiDown': ['带宽收缩', 0, 0.3, 0.005],
+  'map.power': ['幅度指数', 0.4, 2, 0.05],
+  'map.tilt': ['高频倾斜', 0, 1.5, 0.05],
+  'map.pinkGain': ['Pink 强度', 0, 1.2, 0.05],
+  'env.attack': ['上升系数', 0.05, 1, 0.05],
+  'env.decay': ['下落系数', 0.01, 1, 0.01],
+  'env.gravity': ['峰值重力', 0, 0.05, 0.001],
+};
+
+function paramMeta(key) {
+  if (PARAM_META[key]) return PARAM_META[key];
+  const p = PLUGIN_PARAMS[currentVizStyle()]?.[key];
+  return p ? p : [key, 0, 1, 0.01];
+}
+
+function buildParamRow(key) {
+  const [label, min, max, step] = paramMeta(key);
+  const val = state.visualizer ? state.visualizer.params?.[key] : DEFAULT_PARAMS[key];
+  const shown = typeof val === 'number' ? val : '';
+  return `<div class="param-row">
+    <span class="param-name" title="${label}（${min} ~ ${max}）">${label}</span>
+    <input class="param-input" type="number" data-key="${key}"
+           min="${min}" max="${max}" step="${step}" value="${shown}">
+  </div>`;
+}
+
+function renderParamColumn() {
+  const box = $('lab-params');
+  if (!box) return;
   const mapping = localStorage.getItem('limus-viz-mapping') || 'adaptive';
   const envelope = localStorage.getItem('limus-viz-envelope') || 'asym';
   const style = currentVizStyle();
+
+  const mapKeys = MAP_PARAMS[mapping] || [];
+  const envKeys = ENV_PARAMS[envelope] || [];
+  const styleKeys = Object.keys(PLUGIN_PARAMS[style] || {});
+
+  let html = '';
+  if (mapKeys.length) {
+    html += '<div class="param-group">算法参数</div>' + mapKeys.map(buildParamRow).join('');
+  }
+  if (envKeys.length) {
+    html += '<div class="param-group">动态参数</div>' + envKeys.map(buildParamRow).join('');
+  }
+  if (styleKeys.length) {
+    html += '<div class="param-group">图形参数</div>' + styleKeys.map(buildParamRow).join('');
+  }
+  box.innerHTML = html || '<div class="param-group">无参数</div>';
+}
+
+function renderVizLab() {
+  const mapping = localStorage.getItem('limus-viz-mapping') || 'adaptive';
+  const envelope = localStorage.getItem('limus-viz-envelope') || 'asym';
   const mark = (sel, val) => {
-    document.querySelectorAll(`${sel} .lab-opt`).forEach((b) => {
-      b.classList.toggle('active', b.dataset.v === val);
-    });
+    document.querySelectorAll(`${sel} .lab-opt`).forEach((b) => b.classList.toggle('active', b.dataset.v === val));
   };
   mark('#lab-mapping', mapping);
   mark('#lab-envelope', envelope);
-  mark('#lab-style', style);
+  mark('#lab-style', currentVizStyle());
+  renderParamColumn();
 }
 
 function toggleVizLab(force) {
@@ -1130,6 +1206,27 @@ function toggleVizLab(force) {
 $('viz-lab-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizLab(); });
 $('viz-lab-close')?.addEventListener('click', () => toggleVizLab(false));
 
+// 参数输入：即时生效
+$('lab-params')?.addEventListener('change', (e) => {
+  const input = e.target.closest('.param-input');
+  if (!input) return;
+  const key = input.dataset.key;
+  const val = Number(input.value);
+  if (!isFinite(val)) return;
+  state.visualizer?.setParam(key, val);
+  toast(`${key} = ${val}`);
+});
+
+// 重置全部参数
+$('lab-param-reset')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!state.visualizer) return;
+  localStorage.removeItem('limus-viz-params');
+  Object.assign(state.visualizer.params, DEFAULT_PARAMS);
+  renderParamColumn();
+  toast('参数已重置');
+});
+
 $('viz-lab')?.addEventListener('click', (e) => {
   const btn = e.target.closest('.lab-opt');
   if (!btn) return;
@@ -1138,14 +1235,14 @@ $('viz-lab')?.addEventListener('click', (e) => {
   if (group === 'lab-mapping') {
     localStorage.setItem('limus-viz-mapping', val);
     state.visualizer?.setMapping(val);
-    toast('分析算法：' + btn.querySelector('b').textContent);
+    toast('算法：' + btn.querySelector('b').textContent);
   } else if (group === 'lab-envelope') {
     localStorage.setItem('limus-viz-envelope', val);
     state.visualizer?.setEnvelope(val);
-    toast('动态包络：' + btn.querySelector('b').textContent);
+    toast('动态：' + btn.querySelector('b').textContent);
   } else if (group === 'lab-style') {
     applyVizStyle(val);
-    toast('图形样式：' + btn.querySelector('b').textContent);
+    toast('图形：' + btn.querySelector('b').textContent);
   }
   renderVizLab();
 });

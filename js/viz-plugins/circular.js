@@ -10,9 +10,21 @@ import { NEU, neuRaised } from './theme.js';
 
 export default {
   name: 'circular',
+  params: {
+    'circular.radius': { label: '半径占比', min: 0.15, max: 0.48, step: 0.01, def: 0.36 },
+    'circular.dot':    { label: '点大小',   min: 0.3,  max: 3,    step: 0.05, def: 1 },
+  },
   description: '新拟物环形',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
@@ -22,8 +34,8 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
     const cx = w / 2, cy = h / 2;
-    const R = Math.max(30 * scale, Math.min(w, h) / 2 - 60 * scale);
-    const dotR = Math.max(6 * scale, R * 0.055);
+    const R = Math.min(w, h) * P('circular.radius');
+    const dotR = Math.max(3 * scale, R * 0.055 * P('circular.dot'));
 
     ctx.save();
     ctx.globalAlpha = alpha;

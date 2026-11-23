@@ -12,9 +12,22 @@ const peaks = [];
 
 export default {
   name: 'bars',
+  params: {
+    'bars.width':  { label: '柱宽占比', min: 0.2, max: 0.95, step: 0.01, def: 0.66 },
+    'bars.pad':    { label: '上下留白', min: 0,   max: 0.15, step: 0.005, def: 0.04 },
+    'bars.gravity':{ label: '峰值下落', min: 0,   max: 0.05, step: 0.001, def: 0.005 },
+  },
   description: '新拟物柱状',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { bars, rms, mode, scale = 1, peaks: extPeaks } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
@@ -27,13 +40,15 @@ export default {
     for (let i = 0; i < n; i++) fused[i] = smoothField(((i + 0.5) / n) * w, w, smoothValues, { sigmaCells: 0.9 });
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 16 * scale, padTop = 28 * scale, padBottom = 32 * scale;
+    const padX = 16 * scale;
+    const padTop = h * P('bars.pad') + 8 * scale;
+    const padBottom = h * P('bars.pad') + 12 * scale;
     const usableW = w - padX * 2;
     const usableH = h - padTop - padBottom;
     const baseline = h - padBottom;
 
     const slot = usableW / n;
-    const barW = Math.max(10 * scale, Math.min(26 * scale, slot * 0.66));
+    const barW = Math.max(6 * scale, Math.min(60 * scale, slot * P('bars.width')));
     const step = usableW / n;
     const r = barW / 2;
 
@@ -62,7 +77,7 @@ export default {
       // 峰值帽：小凸起点，缓慢下落
       // 有外部峰值（visualizer 的 peak 包络）就用它，否则插件自己维护
       const cur = extPeaks ? (extPeaks[i] || 0) : (peaks[i] || 0);
-      if (!extPeaks) peaks[i] = v >= cur ? v : Math.max(0, cur - 0.005);
+      if (!extPeaks) peaks[i] = v >= cur ? v : Math.max(0, cur - P('bars.gravity'));
       if (peaks[i] > 0.03) {
         const py = baseline - Math.max(barH, peaks[i] * usableH) - 8;
         neuRaised(ctx, x + barW * 0.25, py, barW * 0.5, 4, 2, '#CFC8FF');

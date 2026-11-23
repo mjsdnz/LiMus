@@ -39,6 +39,33 @@ const BUILTIN_PLUGINS = {
   lissajous: lissajousPlugin,
 };
 
+/**
+ * 可调参数（调试台第四列直接手输）
+ *
+ * 分三组：
+ *   map.*  —— 分析算法参数（映射阶段）
+ *   env.*  —— 动态包络参数（响应阶段）
+ *   ＊插件自己的参数在插件文件里声明（params 字段），合并进 data.params
+ *
+ * 默认值刻意保守：不做开方压缩、倾斜很小，让各算法输出落在 0.2~0.7 有区分度的区间，
+ * 不会“一响就全部冲顶”。
+ */
+export const DEFAULT_PARAMS = {
+  // —— 映射 ——
+  'map.fMin': 40,        // 分析下限频率 Hz
+  'map.fMax': 10000,     // 分析上限频率 Hz（log 模式用）
+  'map.noise': 8,        // 噪声阈值（0-255，低于此视为无信号，adaptive 用来找带宽上限）
+  'map.hiUp': 0.25,      // 带宽上限扩张速度（越大越快跟上高频）
+  'map.hiDown': 0.02,    // 带宽上限收缩速度
+  'map.power': 1.0,      // 幅度压缩指数（1=线性，<1 提升弱段，>1 压低弱段）
+  'map.tilt': 0.20,      // 高频倾斜（0=不补偿）
+  'map.pinkGain': 0.30,  // pink 加权强度（每倍频程补偿系数）
+  // —— 包络 ——
+  'env.attack': 0.60,    // 上升系数（越大反应越快）
+  'env.decay': 0.10,     // 下落系数（越大回落越快）
+  'env.gravity': 0.010,  // 峰值帽下落速度（每帧）
+};
+
 export class Visualizer {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -77,6 +104,22 @@ export class Visualizer {
     this._extSmoothRmsRef = { value: 0 };
 
     // 插件
+    // 可调参数 = 分析/动态默认值 + 每个插件自己声明的默认值
+    this.params = { ...DEFAULT_PARAMS };
+    for (const plug of Object.values(BUILTIN_PLUGINS)) {
+      if (plug && plug.params) {
+        for (const [k, def] of Object.entries(plug.params)) {
+          if (typeof def?.def === 'number') this.params[k] = def.def;
+        }
+      }
+    }
+    try {
+      const saved = JSON.parse(localStorage.getItem('limus-viz-params') || '{}');
+      for (const k of Object.keys(this.params)) {
+        if (typeof saved[k] === 'number' && isFinite(saved[k])) this.params[k] = saved[k];
+      }
+    } catch { /* 忽略损坏的存储 */ }
+
     // 分析算法（可在调试面板切换）
     this.mapping = options.mapping || 'adaptive';   // linear | log | adaptive | pink
     this.envelope = options.envelope || 'asym';     // lerp | asym | peak
@@ -232,19 +275,20 @@ export class Visualizer {
     let loBin = 1;
     let hiBin = maxBin;
     if (mode === 'log') {
-      const fMin = 40, fMax = 10000;
+      const fMin = this.params['map.fMin'], fMax = this.params['map.fMax'];
       loBin = Math.max(1, Math.floor(fMin / binHz));
       hiBin = Math.min(maxBin, Math.ceil(fMax / binHz));
     } else {
       // adaptive：从高到低找最后一个有能量的 bin
-      const NOISE = 6;
+      const NOISE = this.params['map.noise'];
       let top = 8;
       for (let b = maxBin; b > 8; b--) {
         if (freqData[b] > NOISE) { top = b; break; }
       }
       if (this._hiBin == null) this._hiBin = top;
       // 上升快、下降慢：换到高频丰富的曲子立刻扩张，避免低频段忽上忽下
-      this._hiBin += (top - this._hiBin) * (top > this._hiBin ? 0.25 : 0.02);
+      this._hiBin += (top - this._hiBin) * (top > this._hiBin
+        ? this.params['map.hiUp'] : this.params['map.hiDown']);
       hiBin = Math.max(10, Math.min(maxBin, Math.round(this._hiBin)));
     }
 
@@ -257,23 +301,36 @@ export class Visualizer {
       let peak = 0;
       for (let b = b0; b <= b1; b++) if (freqData[b] > peak) peak = freqData[b];
 
-      let v = Math.pow(peak / 255, 0.7);
+      let v = Math.pow(peak / 255, this.params['map.power']);
 
       if (mode === 'pink') {
         // pink 加权：−3dB/倍频程 → 增益 ∝ 频率（相对 40Hz 基准），归一化到 [1, 2.2]
         const binHzMid = ((b0 + b1) / 2) * binHz;
         const oct = Math.log2(Math.max(40, binHzMid) / 40);
-        const gain = Math.min(2.2, 1 + oct * 0.42);
+        const gain = Math.min(2.6, 1 + oct * this.params['map.pinkGain']);
         v = Math.min(1, v * gain);
       } else {
         // 轻微高频倾斜（原来那套）
-        const tilt = 1 + 0.35 * (i / Math.max(1, n - 1));
+        const tilt = 1 + this.params['map.tilt'] * (i / Math.max(1, n - 1));
         v = Math.min(1, v * tilt);
       }
       out[i] = v;
     }
     return out;
   }
+
+  /** 面板改参数：立即生效并持久化 */
+  setParam(key, value) {
+    const num = Number(value);
+    if (!isFinite(num)) return;
+    this.params[key] = num;
+    try { localStorage.setItem('limus-viz-params', JSON.stringify(this.params)); } catch { /* 忽略 */ }
+    // 改映射参数时重置自适应状态，避免旧带宽继续生效
+    if (key.startsWith('map.')) this._hiBin = null;
+  }
+
+  /** 当前参数（含插件默认值合并后的完整视图） */
+  getParams() { return { ...this.params }; }
 
   /** 切换频段映射算法 */
   setMapping(name) {
@@ -315,16 +372,17 @@ export class Visualizer {
 
     for (let i = 0; i < n; i++) {
       const v = bars[i] || 0;
+      const up = this.params['env.attack'];
+      const down = this.params['env.decay'];
       if (this.envelope === 'lerp') {
-        st[i] += (v - st[i]) * 0.25;
+        st[i] += (v - st[i]) * ((up + down) / 2);
         out[i] = st[i];
       } else {
-        const up = 0.6, down = 0.10;
         st[i] += (v - st[i]) * (v > st[i] ? up : down);
         if (this.envelope === 'peak') {
           // 峰值帽：跟涨、按 gravity 下落
           const p = this._peaks[i];
-          this._peaks[i] = v >= p ? v : Math.max(0, p - 0.010);
+          this._peaks[i] = v >= p ? v : Math.max(0, p - this.params['env.gravity']);
           out[i] = st[i];
         } else {
           out[i] = st[i];
@@ -399,6 +457,7 @@ export class Visualizer {
       time: timeData,
       stereo,
       peaks: this._peaks,
+      params: this.params,
     }, {
       smoothValues: this.smoothValues,
       lerp: (a, b, t) => this._lerp(a, b, t),

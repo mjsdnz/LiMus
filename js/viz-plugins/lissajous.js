@@ -19,9 +19,22 @@ import { PALETTE, rgba } from './theme.js';
 
 export default {
   name: 'lissajous',
+  params: {
+    'lj.radius': { label: '半径占比', min: 0.1, max: 0.5, step: 0.01, def: 0.34 },
+    'lj.gain':   { label: '自动增益上限', min: 1, max: 400, step: 1, def: 150 },
+    'lj.window': { label: '采样窗口', min: 64, max: 1024, step: 32, def: 512 },
+  },
   description: '矢量示波器',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data) {
+    const P = (k) => this._p(data.params, k);
     const { stereo, scale = 1 } = data;
     if (!stereo || !stereo.left || !stereo.right || w <= 0 || h <= 0) return;
 
@@ -34,7 +47,7 @@ export default {
     ctx.fillRect(0, 0, w, h);
 
     // ── 过零触发：取一段从“上升过零”开始的波形 ──
-    const WIN = Math.min(n, 512);
+    const WIN = Math.min(n, P('lj.window'));
     let start = 0;
     for (let i = 1; i < n - WIN; i++) {
       if (L[i - 1] < 0 && L[i] >= 0) { start = i; break; }
@@ -47,11 +60,11 @@ export default {
       peak = Math.max(peak, Math.abs(L[i]), Math.abs(Rt[i]));
     }
     // 上限放到 150：安静段落（峰值 0.004 量级）也能撑满画布
-    const targetGain = Math.min(150, Math.max(1, 0.8 / peak));
+    const targetGain = Math.min(P('lj.gain'), Math.max(1, 0.8 / peak));
     this._gain = this._gain == null ? targetGain : this._gain + (targetGain - this._gain) * 0.10;
 
     const cx = w / 2, cy = h / 2;
-    const R = Math.min(w, h) * 0.34 * this._gain;
+    const R = Math.min(w, h) * P('lj.radius') * this._gain;
 
     // ── 连续轨迹（accent 主线）──
     ctx.lineWidth = 1.8 * scale;

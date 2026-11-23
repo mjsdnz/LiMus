@@ -25,11 +25,11 @@ const S = { levels: [], mean: [], dev: [], init: false };
  * 因此不会有折角。之前的 `if (x < sigma) v = v*(0.65+0.35k) + …` 是两段
  * 不同斜率的线性拼接，在 x=sigma 处产生折角 —— 那就是锐角的来源。
  */
-function fieldAt(x, w, levels, reverse) {
+function fieldAt(x, w, levels, reverse, sigmaCells = 1.45) {
   const n = levels.length;
   if (!n) return 0;
   const cell = w / n;
-  const sigma = cell * 1.45;
+  const sigma = cell * sigmaCells;
   const R = Math.ceil(3 * sigma / cell);            // 3σ 截断
   const u = x / cell - 0.5;                          // 连续频段坐标
   let sum = 0, wsum = 0;
@@ -45,7 +45,7 @@ function fieldAt(x, w, levels, reverse) {
   return wsum ? sum / wsum : 0;
 }
 
-function fieldAtRev(x, w, levels) { return fieldAt(x, w, levels, true); }
+function fieldAtRev(x, w, levels, sigmaCells) { return fieldAt(x, w, levels, true, sigmaCells); }
 
 /**
  * 每段做「高通 + 对比拉伸」：
@@ -67,9 +67,24 @@ function spectral(raw, i) {
 
 export default {
   name: 'surface',
+  // 调试台参数（第四列可手调）
+  params: {
+    'surface.amp':    { label: '振幅',      min: 0.05, max: 0.6,  step: 0.01, def: 0.30 },
+    'surface.gap':    { label: '上下间距',  min: 0.05, max: 0.45, step: 0.01, def: 0.20 },
+    'surface.sigma':  { label: '平滑核宽',  min: 0.6,  max: 4,    step: 0.05, def: 1.45 },
+    'surface.line':   { label: '线宽',      min: 0.5,  max: 6,    step: 0.1,  def: 2 },
+  },
   description: '凹面动态线',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
@@ -89,17 +104,19 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
-    const floorBase = h / 3;      // 上块地面基准线
-    const amp = h * 0.34;         // 起伏幅度
-    const botPlane = h * 0.74;    // 下块顶边（比 2/3 略低一些）
+    // 上块地面基准线：由「上下间距」参数控制（间距越大两块越靠近）
+    const floorBase = h * Math.max(0.15, Math.min(0.45, 0.5 - P('surface.gap')));
+    const amp = h * P('surface.amp');
+    const botPlane = h * Math.max(0.55, Math.min(0.88, 0.5 + P('surface.gap') + 0.24));
 
     // 上块地面：正序频谱，响的时候向上抬（左高右低）
     const floor = [];
     // 下块顶边：反序频谱，响的时候同样向上抬（右高左低）—— 与上块左右镜像
     const topEdge = [];
     for (let x = 0; x <= w; x += step) {
-      floor.push({ x, y: floorBase - fieldAt(x, w, S.levels, false) * amp });
-      topEdge.push({ x, y: botPlane - fieldAtRev(x, w, S.levels) * amp });
+      const sg = P('surface.sigma');
+      floor.push({ x, y: floorBase - fieldAt(x, w, S.levels, false, sg) * amp });
+      topEdge.push({ x, y: botPlane - fieldAtRev(x, w, S.levels, sg) * amp });
     }
 
     ctx.save();
@@ -134,7 +151,7 @@ export default {
     ctx.beginPath();
     monotonePath(ctx, floor);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.lineWidth = 2 * scale;
+    ctx.lineWidth = P('surface.line') * scale;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
@@ -180,7 +197,7 @@ export default {
     ctx.beginPath();
     monotonePath(ctx, topEdge);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.lineWidth = 2 * scale;
+    ctx.lineWidth = P('surface.line') * scale;
     ctx.stroke();
 
     ctx.restore();

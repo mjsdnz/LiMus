@@ -11,9 +11,22 @@ import { PALETTE, rgba, monotonePath } from './theme.js';
 
 export default {
   name: 'oscilloscope',
+  params: {
+    'osc.amp':   { label: '振幅',   min: 0.05, max: 0.5, step: 0.01, def: 0.36 },
+    'osc.gain':  { label: '自动增益上限', min: 1, max: 400, step: 1, def: 120 },
+    'osc.line':  { label: '线宽',   min: 0.5, max: 10, step: 0.1, def: 4 },
+  },
   description: '示波器波形',
 
+  /** 读参数（调试台第四列可手调） */
+  _p(params, key) {
+    const d = this.params[key]?.def;
+    const v = params && params[key];
+    return typeof v === 'number' && isFinite(v) ? v : d;
+  },
+
   render(ctx, w, h, data, opts) {
+    const P = (k) => this._p(data.params, k);
     const { time, mode, scale = 1 } = data;
     if (!time || !time.length || w <= 0 || h <= 0) return;
 
@@ -24,9 +37,9 @@ export default {
     // 自动增益：安静段落波形幅度只有 ±5%，不放大就是一条几乎水平的线
     let peak = 0.01;
     for (let i = 0; i < time.length; i += 4) peak = Math.max(peak, Math.abs(time[i]));
-    const targetGain = Math.min(120, Math.max(1, 0.8 / peak));
+    const targetGain = Math.min(P('osc.gain'), Math.max(1, 0.8 / peak));
     this._gain = this._gain == null ? targetGain : this._gain + (targetGain - this._gain) * 0.12;
-    const amp = h * 0.36 * this._gain;
+    const amp = h * P('osc.amp') * this._gain;
 
     // 时域 512 点 → 画布上取 240 个采样点（再密就只是噪声）
     const N = Math.min(240, time.length);
@@ -59,9 +72,9 @@ export default {
       ctx.lineCap = 'round';
       ctx.stroke();
     };
-    stroke(2.5 * scale, 'rgba(176, 181, 189, 1)', 7 * scale);
-    stroke(-2.5 * scale, 'rgba(255, 255, 255, 1)', 7 * scale);
-    stroke(0, rgba(PALETTE.blue, 1), 4 * scale);
+    stroke(2.5 * scale, 'rgba(176, 181, 189, 1)', (P('osc.line') + 3) * scale);
+    stroke(-2.5 * scale, 'rgba(255, 255, 255, 1)', (P('osc.line') + 3) * scale);
+    stroke(0, rgba(PALETTE.blue, 1), P('osc.line') * scale);
 
     // 中线
     ctx.beginPath();
