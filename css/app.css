@@ -1043,22 +1043,21 @@ html, body { background: var(--base); }
   pointer-events: none;
 }
 #now-layer.peek-bottom .np-bottombar { opacity: 1; pointer-events: auto; transform: none; }
-/* 尺寸全部跟随视口（clamp），与封面同一套缩放逻辑：
-   900 宽 → 720 / 2512 宽 → 1180；按钮 38→56，播放键 48→68 */
-.npb-progress { display: flex; align-items: center; gap: clamp(10px, 1.2vw, 18px); width: min(86%, clamp(720px, 47vw, 1180px)); }
-.npb-progress span { flex: none; min-width: 3.2em; font-size: clamp(11px, 0.85vw, 15px); font-weight: var(--fw-medium); color: var(--text-3); font-variant-numeric: tabular-nums; }
+/* 与主界面播放坞同一套逻辑：
+   按钮 / 字号固定不变，只有进度条弹性拉伸占满剩余宽度。
+   （不跟着窗口同比例放大——那样大屏上控件会变成巨型按钮） */
+.npb-progress { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 1400px; }
+.npb-progress span {
+  flex: none; min-width: 40px;
+  font-size: 11px; font-weight: var(--fw-medium); color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
 #npb-cur { text-align: right; }
-#npb-progress { flex: 1; height: clamp(20px, 2vw, 30px); }
+#npb-progress { flex: 1; min-width: 80px; }
 #npb-progress::-webkit-slider-runnable-track {
-  height: clamp(10px, 0.9vw, 14px);
   background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 0%), var(--base) var(--fill, 0%));
 }
-#npb-progress::-webkit-slider-thumb { width: clamp(22px, 1.9vw, 30px); height: clamp(22px, 1.9vw, 30px); margin-top: calc((clamp(10px, 0.9vw, 14px) - clamp(22px, 1.9vw, 30px)) / 2); }
-.npb-controls { display: flex; align-items: center; gap: clamp(14px, 1.6vw, 24px); }
-.npb-controls .icon-btn { width: clamp(38px, 3vw, 56px); height: clamp(38px, 3vw, 56px); }
-.npb-controls .icon-btn-primary { width: clamp(48px, 3.8vw, 68px); height: clamp(48px, 3.8vw, 68px); }
-.npb-controls .icon { width: clamp(18px, 1.5vw, 26px); height: clamp(18px, 1.5vw, 26px); }
-.np-bottombar { gap: clamp(10px, 1.2vw, 18px); padding: clamp(16px, 2vw, 30px) var(--s4) clamp(16px, 2vw, 28px); }
+.npb-controls { display: flex; align-items: center; justify-content: center; gap: 14px; flex: none; }
 .np-bottombar button, .np-bottombar input { -webkit-app-region: no-drag; }
 
 /* 大屏：封面与歌词随视口放大 */
