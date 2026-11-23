@@ -1042,3 +1042,28 @@ Butterchurn 需要自己的 WebGL canvas 与 AudioNode，不能直接画在我�
 粒子密度 / 内部粒子 / 点尺寸 / 灵敏度 / 行波速度 / 弹性自由度 / 鼓点回弹 / 辉光强度 / 辉光范围 / 白热阈值 / 主色，全部实时生效。
 
 打开：`preview/luma-port.html`（含 `?demo` 可无音频预览）
+
+## v0.21.0 (2026-11-24) — TUI 设计语言调研 + 平铺式界面预览
+
+用户要求：彻底换一套设计语言，做成「平铺样式的菜单」，字体要「半像素 + CLI 感」，并先找相似项目与设计文档。
+
+### 调研结果（两条正好对口）
+| 资料 | 取用的内容 |
+|---|---|
+| [Monospace Design TUI](https://github.com/coreyt/monospace-design-tui)（coreyt，CC BY-SA 4.0） | 一套完整的终端界面设计标准：字符网格对齐、1px 边框即分割线、标题嵌在顶边框、反色=选中、状态栏常驻快捷键、有限调色板（含 Default / Commander / **Amber Phosphor** / **Green Phosphor** 等七个历史调色板，源自 CUA、OS/2、Turbo Vision、Norton Commander、DEC） |
+| [Window Tiling](https://interfacelineage.com/window-tiling)（Interface Lineage） | 平铺布局模式：屏幕细分为**非重叠区域**，一个区域一个面板；新面板分割已有区域而不是浮在上面；焦点在区域间移动；i3 的容器树是纯正形态；《何时不要用》：当"位置本身承载信息"时不要用平铺 |
+
+### 字体
+**[Departure Mono](https://github.com/rektdeckard/departure-mono)**（Helena Zhang，**SIL OFL**）——
+"受早期命令行与图形界面约束、90 年代末小像素字体、影视科幻概念启发"的等宽像素字体。
+正是"半像素 + CLI"那味。已内置 `preview/fonts/`（woff2 22KB + otf + 许可证）。
+
+### 交付：`preview/tui-preview.html`
+把 LiMus 的几个关键界面重排成 TUI 平铺结构：
+- 顶栏（品牌/模式/搜索词/登录态/调色板）+ 底栏（快捷键提示）
+- 主区三列：**导航**（18ch）| **搜索结果**（列表，等宽列对齐）| **正在播放**（30ch）
+- 底部：**字符频谱**（▁▂▃▄▅▆▇█ 块字符，纯文本可视化）| **队列**横条
+- 键盘：`TAB` 切面板焦点、`↑↓` 移动行、`C` 换调色板
+- 三套调色板：`?pal=default` / `amber` / `green`
+
+字符频谱顺带解决了一个老问题：**不晃眼**——它没有任何彩色渐变和高频闪烁，只有字符高度在动。
