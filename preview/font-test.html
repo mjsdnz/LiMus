@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>中文字体对比</title>
+<style>
+  @font-face {
+    font-family: "Departure Mono";
+    src: url("./fonts/DepartureMono-Regular.woff2") format("woff2");
+    font-display: block;
+  }
+  @font-face {
+    font-family: "Unifont";
+    src: url("./fonts/unifont.otf") format("opentype");
+    font-display: block;
+  }
+  body {
+    background: #0B0E14; color: #C8D0DC;
+    font-size: 14px; line-height: 1.5;
+    padding: 20px;
+  }
+  .row {
+    border: 1px solid #2A3240;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+  }
+  .label { font-size: 10px; color: #6B7688; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 6px; }
+  .sample { font-size: 15px; }
+  .sample small { font-size: 11px; color: #6B7688; display: block; margin-top: 4px; }
+  a { color: #6D9EFF; }
+
+  /* A: 现状 = Departure Mono + 系统雅黑回落 */
+  .a { font-family: "Departure Mono", "Microsoft YaHei UI", monospace; font-weight: 400; }
+  /* B: 雅黑 Medium + 描边 */
+  .b { font-family: "Departure Mono", "Microsoft YaHei UI", monospace; font-weight: 500; -webkit-text-stroke: 0.2px currentColor; }
+  /* C: 雅黑 Bold */
+  .c { font-family: "Departure Mono", "Microsoft YaHei UI", monospace; font-weight: 600; }
+  /* D: Unifont 纯像素 */
+  .d { font-family: "Unifont", monospace; font-size: 16px; }
+  /* E: 英文 Departure Mono + 中文 Unifont */
+  .e { font-family: "Departure Mono", "Unifont", monospace; }
+
+  pre { margin: 0; font: inherit; }
+</style>
+</head>
+<body>
+
+<div class="row">
+  <div class="label">A · 现状（Arabic → 系统雅黑回落，400）</div>
+  <div class="sample a">晴天 周杰伦 · 叶惠美 <span style="color:#6B7688">4:29</span> [网易云] 正在播放<br>
+  <span style="color:#C8D0DC">Scourge of the Universe</span> <span style="color:#6B7688">DM DOKURO</span>
+  <small>Departure Mono 只有拉丁字形，中文落到微软雅黑常规体 → 笔画细、发虚</small></div>
+</div>
+
+<div class="row">
+  <div class="label">B · 雅黑 Medium + 0.2px 描边</div>
+  <div class="sample b">晴天 周杰伦 · 叶惠美 <span style="color:#6B7688">4:29</span> [网易云] 正在播放<br>
+  <span style="color:#C8D0DC">Scourge of the Universe</span> <span style="color:#6B7688">DM DOKURO</span>
+  <small>中文变粗接近英文笔画，英文略糊</small></div>
+</div>
+
+<div class="row">
+  <div class="label">C · 雅黑 Semibold</div>
+  <div class="sample c">晴天 周杰伦 · 叶惠美 <span style="color:#6B7688">4:29</span> [网易云] 正在播放<br>
+  <span style="color:#C8D0DC">Scourge of the Universe</span> <span style="color:#6B7688">DM DOKURO</span>
+  <small>中文实了，但英文仍是细像素，两者重量不匹配</small></div>
+</div>
+
+<div class="row">
+  <div class="label">D · GNU Unifont（16px 点阵，中英统一）</div>
+  <div class="sample d">晴天 周杰伦 · 叶惠美 <span style="color:#6B7688">4:29</span> [网易云] 正在播放<br>
+  <span style="color:#C8D0DC">Scourge of the Universe</span> <span style="color:#6B7688">DM DOKURO</span>
+  <small>真正点阵：中文笔画方正、粗细一致、无抗锯齿感</small></div>
+</div>
+
+<div class="row">
+  <div class="label">E · 英文 Departure Mono + 中文 Unifont</div>
+  <div class="sample e" style="font-size:16px">晴天 周杰伦 · 叶惠美 <span style="color:#6B7688">4:29</span> [网易云] 正在播放<br>
+  <span style="color:#C8D0DC">Scourge of the Universe</span> <span style="color:#6B7688">DM DOKURO</span>
+  <small>英文保持原生像素字形，中文走点阵</small></div>
+</div>
+
+<div class="row">
+  <div class="label">D2 · Unifont 在 13px（非整数倍，会糊）</div>
+  <div class="sample" style="font-family:'Unifont',monospace;font-size:13px">晴天 周杰伦 · 叶惠美 4:29</div>
+</div>
+
+</body>
+</html>

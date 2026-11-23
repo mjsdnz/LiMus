@@ -241,7 +241,10 @@ function switchView(name) {
   state.view = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${name}`).classList.add('active');
-  document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  document.querySelectorAll('.rail-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.view === name);
+    if (b.dataset.view === name) navIdx = NAV_VIEWS.indexOf(name);
+  });
   const t = $('content-title');
   if (t) t.textContent = VIEW_TITLES[name] || '内容';
   // 滚动容器是 #content 内的 .pane-body
@@ -1877,13 +1880,15 @@ $('np-fav')?.addEventListener('click', () => {
 // ---------------------------------------------------------------------------
 // 事件绑定与初始化
 // ---------------------------------------------------------------------------
+function goView(name) {
+  closeNow();
+  switchView(name);
+  if (name === 'favs') loadFavsView();
+  if (name === 'playlist') updatePlaylistView();
+}
+
 document.querySelectorAll('.rail-btn').forEach((b) =>
-  b.addEventListener('click', () => {
-    closeNow();
-    switchView(b.dataset.view);
-    if (b.dataset.view === 'favs') loadFavsView();
-    if (b.dataset.view === 'playlist') updatePlaylistView();
-  }));
+  b.addEventListener('click', () => goView(b.dataset.view)));
 
 // 沉浸层：收起按钮 / 点击空白处 / Esc
 $('np-close')?.addEventListener('click', closeNow);
@@ -1906,28 +1911,144 @@ document.querySelectorAll('#search-mode button').forEach((b) => {
 $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
-// 全局快捷键（输入框内不劫持）
+// ---------------------------------------------------------------------------
+// 键盘焦点树：先选大区（TAB），再在区内做小操作（↑↓ / ←→ / ENTER）
+//
+//   nav      导航：↑↓ 选视图，ENTER 切换
+//   content  列表：↑↓ 选行，ENTER 播放/打开，← 返回上级
+//   now      播放：←→ 上/下一首，ENTER 播放暂停，↑↓ 音量
+//   queue    队列：ENTER 打开抽屉
+//   全局     / 聚焦搜索   SPACE 播放暂停   ESC 收起
+// ---------------------------------------------------------------------------
+const PANE_ORDER = ['nav', 'content', 'now', 'queue'];
+const PANE_SEL = { nav: '#rail', content: '#content', now: '#now-pane', queue: '#queue-pane' };
+const NAV_VIEWS = ['search', 'favs', 'playlist', 'settings'];
+const PANE_NAMES = { nav: '导航', content: '内容', now: '正在播放', queue: '队列' };
+
+let paneIdx = 0;
+let navIdx = 0;
+let rowIdx = 0;
+
+function currentRows() {
+  return [...document.querySelectorAll(`#view-${state.view} .result-row, #view-${state.view} .song-row`)];
+}
+
+function paintFocus() {
+  const name = PANE_ORDER[paneIdx];
+  state.focusPane = name;
+  Object.entries(PANE_SEL).forEach(([k, sel]) => {
+    document.querySelector(sel)?.classList.toggle('focused', k === name);
+  });
+  // 导航内部的键盘光标
+  document.querySelectorAll('.rail-btn').forEach((b, i) => {
+    b.classList.toggle('kb-sel', name === 'nav' && i === navIdx);
+  });
+  // 列表行光标
+  currentRows().forEach((r, i) => {
+    r.classList.toggle('kb-sel', name === 'content' && i === rowIdx);
+  });
+  setStatusBar(`${PANE_NAMES[name]} · 焦点`);
+}
+
+function focusPane(name) {
+  const i = PANE_ORDER.indexOf(name);
+  if (i >= 0) { paneIdx = i; paintFocus(); }
+}
+
+function resetListCursor() {
+  rowIdx = 0;
+  paintFocus();
+}
+
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
-  if (typing) return;
-  if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); return; }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-    const dur = source.duration;
-    if (!dur) return;
-    e.preventDefault();
-    const delta = e.key === 'ArrowLeft' ? -5 : 5;
-    source.seek(Math.max(0, Math.min(dur, source.currentTime + delta)));
+  if (typing) {
+    if (e.key === 'Escape') { document.activeElement.blur(); e.preventDefault(); }
     return;
   }
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+
+  // ---- 全局 ----
+  if (e.key === 'Tab') {
     e.preventDefault();
-    const el = $('volume');
-    if (!el) return;
-    const next = Math.max(0, Math.min(100, Number(el.value) + (e.key === 'ArrowUp' ? 5 : -5)));
-    el.value = String(next);
-    source.setVolume(next / 100);
+    paneIdx = (paneIdx + (e.shiftKey ? -1 : 1) + PANE_ORDER.length) % PANE_ORDER.length;
+    paintFocus();
+    return;
+  }
+  if (e.key === '/') { e.preventDefault(); $('search-input').focus(); return; }
+  if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); return; }
+  if (e.key === 'Escape') {
+    if (document.querySelector('#now-layer.open')) { closeNow(); return; }
+    if (document.querySelector('.viz-full.open')) { closeViz(); return; }
+    if (document.querySelector('#queue-drawer.open')) { toggleQueueDrawer(false); return; }
+    focusPane('nav');
+    return;
+  }
+
+  const pane = PANE_ORDER[paneIdx];
+  const rows = currentRows();
+
+  // ---- 导航 ----
+  if (pane === 'nav') {
+    if (e.key === 'ArrowDown') { e.preventDefault(); navIdx = Math.min(NAV_VIEWS.length - 1, navIdx + 1); paintFocus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); navIdx = Math.max(0, navIdx - 1); paintFocus(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      goView(NAV_VIEWS[navIdx]);
+      resetListCursor();
+      focusPane('content');
+    }
+    return;
+  }
+
+  // ---- 内容列表 ----
+  if (pane === 'content') {
+    if (e.key === 'ArrowDown') { e.preventDefault(); rowIdx = Math.min(rows.length - 1, rowIdx + 1); paintFocus(); scrollToRow(rows[rowIdx]); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); rowIdx = Math.max(0, rowIdx - 1); paintFocus(); scrollToRow(rows[rowIdx]); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('nav'); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const row = rows[rowIdx];
+      if (!row) return;
+      const playBtn = row.querySelector('.row-play');
+      if (playBtn) playBtn.click();
+      else row.click();
+    }
+    return;
+  }
+
+  // ---- 正在播放 ----
+  if (pane === 'now') {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); $('btn-prev').click(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); $('btn-next').click(); }
+    else if (e.key === 'Enter') { e.preventDefault(); $('btn-play').click(); }
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const el = $('volume');
+      if (!el) return;
+      const next = Math.max(0, Math.min(100, Number(el.value) + (e.key === 'ArrowUp' ? 5 : -5)));
+      el.value = String(next);
+      source.setVolume(next / 100);
+    }
+    return;
+  }
+
+  // ---- 队列 ----
+  if (pane === 'queue') {
+    if (e.key === 'Enter') { e.preventDefault(); toggleQueueDrawer(true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('now'); }
+    return;
   }
 });
+
+function scrollToRow(row) {
+  if (!row) return;
+  const box = document.querySelector('#content > .pane-body');
+  if (!box) return;
+  const r = row.getBoundingClientRect();
+  const b = box.getBoundingClientRect();
+  if (r.top < b.top + 4) box.scrollTop -= (b.top + 4 - r.top);
+  else if (r.bottom > b.bottom - 4) box.scrollTop += (r.bottom - (b.bottom - 4));
+}
 
 // 无边框窗口：自绘标题栏按钮 + 双击顶栏最大化
 $('win-min')?.addEventListener('click', () => api.appWindow.minimize());
@@ -1996,6 +2117,7 @@ api.appWindow?.onState?.((st) => {
   restoreQueue();
   api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
   switchView('search');
+  paintFocus();
   startSpec();
   updateQueueLine();
   bindPaletteButton();
