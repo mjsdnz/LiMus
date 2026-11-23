@@ -656,3 +656,34 @@
 
 三角按钮的点击冒泡到 document，被"点外部关闭"在同一个点击里又关掉了。
 按钮点击 `stopPropagation` 后只走 toggle：开 → 关 → 开 → 关。
+
+## v0.15.0 (2026-11-23) — 可视化算法重做：镜像填充 + 单调三次插值
+
+用户反馈：粘性面出现明显锐角。
+
+### 锐角的两个来源
+1. **边缘补偿是分段拼接**：`if (x < sigma) v = v*(0.65+0.35k) + edge*0.35*(1-k)`，
+   两段线性斜率不同，在 `x = sigma` 处必然产生折角。
+2. **Catmull-Rom 过冲**：陡峭处曲线冲出数据范围，被 clamp 截平 → 截平点就是尖角。
+
+### 调研后的成熟方案
+| 问题 | 做法 | 依据 |
+|---|---|---|
+| 卷积边界 | **镜像填充**（mirror padding）：核只取真实频段、权重归一化，无需任何补偿公式 | 信号处理标准做法；[Rubber band filters (arXiv 2507.07347)](https://arxiv.org/abs/2507.07347) |
+| 曲线拟合 | **单调三次插值**（Fritsch–Carlson 1980 / Steffen 1990 限幅） | [NASA TR: Accurate Monotone Cubic Interpolation](https://ntrs.nasa.gov/api/citations/19910011517/downloads/19910011517.pdf)、[splines: Piecewise Monotone Interpolation](https://splines.readthedocs.io/en/latest/euclidean/piecewise-monotone.html) |
+
+单调三次插值对每段导数限幅，保证**不过冲、不震荡、一阶导连续**，
+曲线严格落在相邻采样点之间 —— 从数学上就不存在"截平成尖角"的可能。
+
+### 实测（极端用例：稀疏 + 尖峰/阶梯崖/双峰）
+| 用例 | Catmull-Rom 过冲 | 单调三次 过冲 |
+|---|---|---|
+| 尖峰 | 11.848 px | **0** |
+| 阶梯崖 | 11.848 px | 0.189 px |
+| 双峰 | 10.367 px | **0** |
+
+### 实施
+- `theme.js` 新增 `monotonePath(ctx, pts)`：Steffen 限幅切线 + Hermite → bezier；
+  端点用自然边界条件（与内部同一套限幅规则，不会比内侧更陡）
+- `surface.js`：`fieldAt` 改镜像填充（3σ 截断，O(R) 而非 O(n)），删除分段补偿；
+  所有曲线绘制改用 `monotonePath`

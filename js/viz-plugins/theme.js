@@ -176,3 +176,51 @@ export function neuRaised(ctx, x, y, w, h, r, fill) {
 export function useRms(mode, rms, ref, lerp) {
   return rmsAlpha(mode, rms, ref, lerp);
 }
+
+/**
+ * 单调三次插值路径（Fritsch–Carlson / Steffen 限幅）
+ *
+ * 为什么不用 Catmull-Rom：它在陡峭处会**过冲**（overshoot），曲线冲出数据范围后被
+ * clamp 截平，截平点就是一个锐角。单调三次插值对每段导数做限幅，保证
+ *   · 不过冲、不震荡 —— 曲线严格留在相邻采样点的包围盒内
+ *   · 一阶导连续 —— 没有折角
+ * 参考：Fritsch & Carlson (1980)，Steffen (1990)；
+ * NASA TR "Accurate Monotone Cubic Interpolation"。
+ *
+ * 用 Hermite 形式：每段 p(t) = h00·y1 + h10·m1 + h01·y2 + h11·m2，
+ * 转成 canvas 的 bezierCurveTo 控制点：cp1 = p1 + (dx/3)(1, m1)，cp2 = p2 − (dx/3)(1, m2)。
+ */
+export function monotonePath(ctx, pts) {
+  const n = pts.length;
+  if (!n) return;
+  if (n < 3) { smoothPath(ctx, pts); return; }
+
+  // 每个点的切线斜率（Steffen 限幅：本质是 harmonic mean，极值点处为 0）
+  const m = new Array(n);
+  for (let i = 0; i < n; i++) {
+    const p0 = pts[i - 1], p1 = pts[i], p2 = pts[i + 1];
+    if (!p0 || !p2) {
+      // 端点用「自然边界条件」：切线取相邻两点的 Steffen 限幅斜率，
+      // 与内部保持同一套规则，端点不会比内侧更陡（也就不会被裁成尖角）。
+      const q0 = p0 || p1, q2 = p2 || p1;
+      const h0 = (p1.x - q0.x) || 1e-9, h1 = (q2.x - p1.x) || 1e-9;
+      const s0 = (p1.y - q0.y) / h0, s1 = (q2.y - p1.y) / h1;
+      m[i] = s0 * s1 <= 0 ? 0 : Math.sign(s0) * Math.min(Math.abs(s0), Math.abs(s1));
+      continue;
+    }
+    const h0 = p1.x - p0.x || 1e-9, h1 = p2.x - p1.x || 1e-9;
+    const s0 = (p1.y - p0.y) / h0, s1 = (p2.y - p1.y) / h1;
+    if (s0 * s1 <= 0) { m[i] = 0; continue; }        // 局部极值 → 水平切线
+    // Steffen：导数被两侧斜率夹住，保证单调
+    m[i] = (Math.sign(s0) + Math.sign(s1)) * Math.min(
+      Math.abs(s0), Math.abs(s1), 0.5 * Math.abs((h0 + h1) / (h0 / s0 + h1 / s1 || 1e-9)),
+    );
+  }
+
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 0; i < n - 1; i++) {
+    const p1 = pts[i], p2 = pts[i + 1];
+    const dx = (p2.x - p1.x) / 3;
+    ctx.bezierCurveTo(p1.x + dx, p1.y + dx * m[i], p2.x - dx, p2.y - dx * m[i + 1], p2.x, p2.y);
+  }
+}

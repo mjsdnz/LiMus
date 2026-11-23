@@ -13,33 +13,36 @@
  * 颜色只用一种 accent 淡染。
  */
 
-import { NEU, rgba, rmsAlpha, smoothPath } from './theme.js';
+import { NEU, rgba, rmsAlpha, monotonePath } from './theme.js';
 
 const S = { levels: [], mean: [], dev: [], init: false };
 
 
-/** 高斯核融合频段 → 连续高度场；reverse=true 时左右镜像 */
+/** 高斯核融合频段 → 连续高度场；reverse=true 时左右镜像
+ *
+ * 边界用「镜像填充」（mirror padding，信号处理里卷积边界的标准做法）：
+ * 核在画布两端只取真实存在的频段、权重和归一化 —— 不需要任何分段补偿公式，
+ * 因此不会有折角。之前的 `if (x < sigma) v = v*(0.65+0.35k) + …` 是两段
+ * 不同斜率的线性拼接，在 x=sigma 处产生折角 —— 那就是锐角的来源。
+ */
 function fieldAt(x, w, levels, reverse) {
   const n = levels.length;
   if (!n) return 0;
-  const sigma = (w / n) * 1.8;
+  const cell = w / n;
+  const sigma = cell * 1.8;
+  const R = Math.ceil(3 * sigma / cell);            // 3σ 截断
+  const u = x / cell - 0.5;                          // 连续频段坐标
   let sum = 0, wsum = 0;
-  for (let i = 0; i < n; i++) {
-    const c = ((reverse ? (n - 1 - i) : i) + 0.5) / n * w;
-    const d = (x - c) / sigma;
+  for (let k = -R; k <= R; k++) {
+    const j = Math.round(u) + k;
+    if (j < 0 || j >= n) continue;
+    const d = (u - j) * cell / sigma;
     const g = Math.exp(-0.5 * d * d);
-    sum += levels[i] * g;
+    const idx = reverse ? n - 1 - j : j;
+    sum += levels[idx] * g;
     wsum += g;
   }
-  if (!wsum) return 0;
-  let v = sum / wsum;
-  // 边缘补偿：画布两端只有一侧频段可贡献，补一点邻域，避免两端成平线
-  if (x < sigma || x > w - sigma) {
-    const k = Math.min(1, Math.min(x, w - x) / sigma);
-    const edge = levels[x < sigma ? 0 : n - 1];
-    v = v * (0.65 + 0.35 * k) + edge * 0.35 * (1 - k);
-  }
-  return v;
+  return wsum ? sum / wsum : 0;
 }
 
 function fieldAtRev(x, w, levels) { return fieldAt(x, w, levels, true); }
@@ -129,7 +132,7 @@ export default {
 
     // 地面受光：跟着起伏的白色亮线
     ctx.beginPath();
-    smoothPath(ctx, floor);
+    monotonePath(ctx, floor);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.lineJoin = 'round';
@@ -138,7 +141,7 @@ export default {
     // ================= ② 下层：凸（固定）=================
     const bulgePath = () => {
       ctx.beginPath();
-      smoothPath(ctx, topEdge);
+      monotonePath(ctx, topEdge);
       ctx.lineTo(w, h);
       ctx.lineTo(0, h);
       ctx.closePath();
@@ -175,7 +178,7 @@ export default {
 
     // 顶边受光（跟着起伏走）
     ctx.beginPath();
-    smoothPath(ctx, topEdge);
+    monotonePath(ctx, topEdge);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 2;
     ctx.stroke();
