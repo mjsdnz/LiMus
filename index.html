@@ -136,6 +136,22 @@
           </div>
 
           <div class="card">
+            <div class="card-head"><span class="card-title">外观</span></div>
+            <div class="field">
+              <label for="cfg-theme">配色</label>
+              <select id="cfg-theme">
+                <option value="default">Default · 蓝（默认）</option>
+                <option value="amber">Amber · 琥珀磷光</option>
+                <option value="green">Green · 绿磷光</option>
+                <option value="commander">Commander · 蓝底黄字</option>
+                <option value="os2">OS/2 · 青灰</option>
+                <option value="mono">Monochrome · 单色白</option>
+              </select>
+              <div class="field-hint">切换立即生效，不需要重启</div>
+            </div>
+          </div>
+
+          <div class="card">
             <div class="card-head"><span class="card-title">播放</span></div>
             <div class="field-row">
               <div class="field">
@@ -205,6 +221,18 @@
         <button id="dock-expand" class="icon-btn" title="播放视图"><svg class="icon"><use href="#i-chevron-down"/></svg></button>
       </div>
     </footer>
+
+    <!-- ======================= 状态栏（快捷键常驻） ======================= -->
+    <div id="statusbar">
+      <span class="key">SPACE</span><span>播放/暂停</span>
+      <span class="key">←→</span><span>快进退</span>
+      <span class="key">↑↓</span><span>音量</span>
+      <span class="key">/</span><span>搜索</span>
+      <span class="key">TAB</span><span>切换视图</span>
+      <span class="key">ESC</span><span>收起</span>
+      <span class="spacer"></span>
+      <span class="sb-right" id="sb-status">就绪</span>
+    </div>
   </div>
 
   <!-- ======================= 播放视图（沉浸层） ======================= -->

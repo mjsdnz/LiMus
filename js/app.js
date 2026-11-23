@@ -109,6 +109,37 @@ function applyCoverImg(imgEl, track) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// 主题（TUI 调色板）：默认蓝，其余在设置里选；存 localStorage，切换即时生效
+// ---------------------------------------------------------------------------
+const THEMES = ['default', 'amber', 'green', 'commander', 'os2', 'mono'];
+const THEME_LABELS = {
+  default: 'Default · 蓝',
+  amber: 'Amber · 琥珀磷光',
+  green: 'Green · 绿磷光',
+  commander: 'Commander · 蓝底黄字',
+  os2: 'OS/2 · 青灰',
+  mono: 'Monochrome · 单色白',
+};
+
+function applyTheme(name, announce) {
+  const t = THEMES.includes(name) ? name : 'default';
+  document.body.dataset.theme = t;
+  try { localStorage.setItem('limus-theme', t); } catch { /* 忽略 */ }
+  const sel = $('cfg-theme');
+  if (sel) sel.value = t;
+  if (announce) toast('配色：' + (THEME_LABELS[t] || t));
+}
+
+// 启动即应用
+applyTheme(localStorage.getItem('limus-theme') || 'default');
+
+// 状态栏状态文字（播放中显示歌曲，闲置显示就绪）
+function setStatusBar(text) {
+  const el = $('sb-status');
+  if (el) el.textContent = text;
+}
+
 function switchView(name) {
   state.view = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
@@ -1409,6 +1440,8 @@ api.onListenCurrent(async (bvid) => {
 // 设置视图
 // ---------------------------------------------------------------------------
 /** 设置页回填（新结构去掉了手动 SESSDATA 输入，字段缺失时跳过） */
+$('cfg-theme')?.addEventListener('change', (e) => applyTheme(e.target.value, true));
+
 function fillSettings() {
   const set = (id, v) => { const el = $(id); if (el) el.value = v; };
   set('cfg-cover', config.coverSource || 'auto');
@@ -1499,6 +1532,7 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 // ---------------------------------------------------------------------------
 /** 把当前曲目画到「播放中」页面 */
 function paintNowPlaying(track) {
+  if (track) setStatusBar(track.title + ' — ' + (track.artistText || ''));
   if (!track) return;
   applyCoverImg($('np-cover'), track);
   // 环境光：新拟物主题用纯色光晕（不再把封面图铺到背景层，
