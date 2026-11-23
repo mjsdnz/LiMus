@@ -15,7 +15,7 @@ export default {
   description: '新拟物柱状',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode, scale = 1 } = data;
+    const { bars, rms, mode, scale = 1, peaks: extPeaks } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -60,8 +60,9 @@ export default {
       ctx.restore();
 
       // 峰值帽：小凸起点，缓慢下落
-      const cur = peaks[i] || 0;
-      peaks[i] = v >= cur ? v : Math.max(0, cur - 0.005);
+      // 有外部峰值（visualizer 的 peak 包络）就用它，否则插件自己维护
+      const cur = extPeaks ? (extPeaks[i] || 0) : (peaks[i] || 0);
+      if (!extPeaks) peaks[i] = v >= cur ? v : Math.max(0, cur - 0.005);
       if (peaks[i] > 0.03) {
         const py = baseline - Math.max(barH, peaks[i] * usableH) - 8;
         neuRaised(ctx, x + barW * 0.25, py, barW * 0.5, 4, 2, '#CFC8FF');

@@ -100,4 +100,38 @@ export class BiliSource {
     if (this._ctx.state === 'suspended') this._ctx.resume().catch(() => {});
     return this._analyser;
   }
+
+  /**
+   * 左右声道分离的分析器（供 Lissajous / 矢量示波器使用）。
+   *
+   * MediaElementSource 只能创建一次，所以复用已缓存的 _srcNode；
+   * 用 ChannelSplitter(2) 把 L/R 分别接到两个 AnalyserNode。
+   * 注意：analyser 是旁路（不往下游传音频），音频输出仍走 getAnalyser() 那条链。
+   */
+  /** 浮点时域（-1..1），比 8 位精度高得多，安静段落放大后不会有台阶 */
+  getStereoFloatData(analysers) {
+    const L = new Float32Array(analysers.left.fftSize);
+    const R = new Float32Array(analysers.right.fftSize);
+    analysers.left.getFloatTimeDomainData(L);
+    analysers.right.getFloatTimeDomainData(R);
+    return { left: L, right: R };
+  }
+
+  getStereoAnalysers() {
+    const main = this.getAnalyser();   // 确保 ctx / srcNode 已就绪
+    if (!this._analyserL) {
+      this._splitter = this._ctx.createChannelSplitter(2);
+      this._srcNode.connect(this._splitter);
+      this._analyserL = this._ctx.createAnalyser();
+      this._analyserR = this._ctx.createAnalyser();
+      for (const a of [this._analyserL, this._analyserR]) {
+        a.fftSize = 1024;
+        a.smoothingTimeConstant = 0.5;
+      }
+      this._splitter.connect(this._analyserL, 0);
+      this._splitter.connect(this._analyserR, 1);
+    }
+    if (this._ctx.state === 'suspended') this._ctx.resume().catch(() => {});
+    return { left: this._analyserL, right: this._analyserR, ctx: this._ctx, main };
+  }
 }

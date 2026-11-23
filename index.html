@@ -284,6 +284,50 @@
   <!-- 全屏可视化（从沉浸层开关唤出） -->
   <div id="viz-full" class="viz-full" aria-hidden="true">
     <canvas id="viz-canvas"></canvas>
+
+    <!-- 调试面板：分别选择「分析算法」与「图形样式」 -->
+    <button id="viz-lab-btn" class="viz-lab-btn" title="算法 / 图形调试台">⚙ 调试台</button>
+    <aside id="viz-lab" class="viz-lab" aria-hidden="true">
+      <div class="lab-head">
+        <h4>可视化调试台</h4>
+        <button id="viz-lab-close" class="icon-btn" title="收起"><svg class="icon"><use href="#i-close"/></svg></button>
+      </div>
+
+      <div class="lab-group">
+        <div class="lab-title">分析算法（数据层）</div>
+        <div class="lab-opts" id="lab-mapping">
+          <button class="lab-opt" data-v="linear"><b>线性切分</b><i>旧做法，末段会躺平</i></button>
+          <button class="lab-opt" data-v="log"><b>对数固定</b><i>40Hz–10kHz 平均铺开</i></button>
+          <button class="lab-opt" data-v="adaptive"><b>自适应带宽</b><i>跟着音源实际带宽走</i></button>
+          <button class="lab-opt" data-v="pink"><b>Pink 加权</b><i>自适应 + −3dB/倍频程补偿</i></button>
+        </div>
+      </div>
+
+      <div class="lab-group">
+        <div class="lab-title">动态包络（响应层）</div>
+        <div class="lab-opts" id="lab-envelope">
+          <button class="lab-opt" data-v="lerp"><b>单向平滑</b><i>升降同速，反应最糊</i></button>
+          <button class="lab-opt" data-v="asym"><b>快起慢落</b><i>有打击感</i></button>
+          <button class="lab-opt" data-v="peak"><b>峰值保持</b><i>快起慢落 + 峰值缓降</i></button>
+        </div>
+      </div>
+
+      <div class="lab-group">
+        <div class="lab-title">图形样式（渲染层）</div>
+        <div class="lab-opts" id="lab-style">
+          <button class="lab-opt" data-v="surface"><b>粘性面</b><i>上凹下凸</i></button>
+          <button class="lab-opt" data-v="bars"><b>凹槽柱</b><i>32 段胶囊柱</i></button>
+          <button class="lab-opt" data-v="wave"><b>浮雕波</b><i>频谱曲线</i></button>
+          <button class="lab-opt" data-v="circular"><b>环形点</b><i>径向点阵</i></button>
+          <button class="lab-opt" data-v="mirror"><b>镜像柱</b><i>对称柱</i></button>
+          <button class="lab-opt" data-v="oscilloscope"><b>示波器</b><i>时域波形</i></button>
+          <button class="lab-opt" data-v="lissajous"><b>矢量示波器</b><i>左右声道 XY</i></button>
+        </div>
+      </div>
+
+      <p class="lab-hint">算法与图形可自由组合，选择会被记住。</p>
+    </aside>
+
     <button id="viz-close" class="viz-close" title="关闭可视化（Esc）">
       <svg class="icon"><use href="#i-collapse"/></svg>
     </button>

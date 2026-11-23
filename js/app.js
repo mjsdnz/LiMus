@@ -987,13 +987,33 @@ function ensureVisualizer() {
   // Visualizer 期望 audioEngine.getFrequencyData()；用 analyser 包装
   const analyser = source.getAnalyser();
   const buf = new Uint8Array(analyser.frequencyBinCount);
+  const tbuf = new Float32Array(analyser.fftSize);
+  // 左右声道（延迟创建，只有 Lissajous 类插件真正读取时才有开销）
+  let stereoRef = null;
   const engineLike = {
+    audioContext: analyser.context,
     getFrequencyData() {
       analyser.getByteFrequencyData(buf);
       return buf;
     },
+    getTimeDomainData() {
+      // 浮点精度（-1..1）：8 位数据在安静段落只有几级台阶，放大后成锯齿
+      analyser.getFloatTimeDomainData(tbuf);
+      return tbuf;
+    },
+    getStereoData() {
+      try {
+        if (!stereoRef) stereoRef = source.getStereoAnalysers();
+        return source.getStereoFloatData(stereoRef);
+      } catch { return null; }
+    },
   };
-  state.visualizer = new Visualizer(canvas, engineLike, { mode: 'local', pluginName: currentVizStyle() });
+  state.visualizer = new Visualizer(canvas, engineLike, {
+    mode: 'local',
+    pluginName: currentVizStyle(),
+    mapping: localStorage.getItem('limus-viz-mapping') || 'adaptive',
+    envelope: localStorage.getItem('limus-viz-envelope') || 'asym',
+  });
   applyVizStyle(currentVizStyle());
   return state.visualizer;
 }
@@ -1043,6 +1063,8 @@ const VIZ_STYLES = [
   { id: 'wave', label: '浮雕波' },
   { id: 'circular', label: '环形点' },
   { id: 'mirror', label: '镜像柱' },
+  { id: 'oscilloscope', label: '示波器' },
+  { id: 'lissajous', label: '矢量示波器' },
 ];
 
 function currentVizStyle() {
@@ -1054,6 +1076,7 @@ function applyVizStyle(id) {
   localStorage.setItem('limus-viz-style', style.id);
   if (state.visualizer) state.visualizer.setPlugin(style.id);
   renderVizMenu();
+  renderVizLab();
 }
 
 function renderVizMenu() {
@@ -1078,6 +1101,54 @@ function toggleVizMenu(force) {
   menu.hidden = !show;
   if (show) renderVizMenu();
 }
+
+// ---------------------------------------------------------------------------
+// 可视化调试台：分析算法 / 动态包络 / 图形样式 三者独立切换
+// ---------------------------------------------------------------------------
+function renderVizLab() {
+  const mapping = localStorage.getItem('limus-viz-mapping') || 'adaptive';
+  const envelope = localStorage.getItem('limus-viz-envelope') || 'asym';
+  const style = currentVizStyle();
+  const mark = (sel, val) => {
+    document.querySelectorAll(`${sel} .lab-opt`).forEach((b) => {
+      b.classList.toggle('active', b.dataset.v === val);
+    });
+  };
+  mark('#lab-mapping', mapping);
+  mark('#lab-envelope', envelope);
+  mark('#lab-style', style);
+}
+
+function toggleVizLab(force) {
+  const lab = $('viz-lab');
+  if (!lab) return;
+  const open = force ?? !lab.classList.contains('open');
+  lab.classList.toggle('open', open);
+  if (open) renderVizLab();
+}
+
+$('viz-lab-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizLab(); });
+$('viz-lab-close')?.addEventListener('click', () => toggleVizLab(false));
+
+$('viz-lab')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('.lab-opt');
+  if (!btn) return;
+  const group = btn.parentElement.id;
+  const val = btn.dataset.v;
+  if (group === 'lab-mapping') {
+    localStorage.setItem('limus-viz-mapping', val);
+    state.visualizer?.setMapping(val);
+    toast('分析算法：' + btn.querySelector('b').textContent);
+  } else if (group === 'lab-envelope') {
+    localStorage.setItem('limus-viz-envelope', val);
+    state.visualizer?.setEnvelope(val);
+    toast('动态包络：' + btn.querySelector('b').textContent);
+  } else if (group === 'lab-style') {
+    applyVizStyle(val);
+    toast('图形样式：' + btn.querySelector('b').textContent);
+  }
+  renderVizLab();
+});
 
 $('np-viz-menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizMenu(); });
 

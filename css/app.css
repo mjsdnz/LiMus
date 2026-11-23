@@ -1071,3 +1071,59 @@ html, body { background: var(--base); }
   .lyric-line { font-size: 20px; }
   .lyrics-scroll { height: min(60vh, 760px); padding-top: calc(min(30vh, 380px) - 1.2em); }
 }
+
+/* ================= 可视化调试台（算法 / 图形分开选） ================= */
+.viz-lab-btn {
+  position: absolute; top: var(--s2); right: calc(var(--s2) + 56px);
+  height: 40px; padding: 0 16px;
+  border-radius: var(--r-pill);
+  background: var(--base); color: var(--text-2);
+  box-shadow: var(--raise-sm);
+  font-size: 12px; font-weight: var(--fw-medium);
+  z-index: 1301;
+  transition: box-shadow var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.viz-lab-btn:hover { color: var(--text); box-shadow: var(--raise-hover); }
+
+.viz-lab {
+  position: absolute; top: calc(var(--s2) + 52px); right: var(--s2);
+  width: 300px; max-height: calc(100% - 120px);
+  overflow-y: auto;
+  padding: var(--s2);
+  border-radius: var(--r-lg);
+  background: var(--base);
+  box-shadow: var(--raise);
+  z-index: 1301;
+  opacity: 0; visibility: hidden; transform: translateY(-6px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease), visibility var(--t-fast);
+}
+.viz-lab.open { opacity: 1; visibility: visible; transform: none; }
+
+.lab-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s1); }
+.lab-head h4 { font-size: 13px; font-weight: var(--fw-semibold); }
+.lab-head .icon-btn { width: 28px; height: 28px; }
+
+.lab-group { margin-top: var(--s2); }
+.lab-title {
+  font-size: 10px; font-weight: var(--fw-semibold); letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--text-3);
+  padding: 6px 4px; margin-bottom: 6px;
+  border-bottom: 1px solid rgba(184, 188, 194, 0.35);
+}
+.lab-opts { display: flex; flex-direction: column; gap: 5px; }
+.lab-opt {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 1px;
+  padding: 7px 12px;
+  border-radius: var(--r-sm);
+  text-align: left;
+  color: var(--text-2);
+  background: var(--base);
+  transition: box-shadow var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.lab-opt b { font-size: 12px; font-weight: var(--fw-medium); }
+.lab-opt i { font-style: normal; font-size: 10px; color: var(--text-3); }
+.lab-opt:hover { box-shadow: var(--raise-sm); color: var(--text); }
+.lab-opt.active { color: var(--accent); box-shadow: var(--inset-sm); }
+.lab-opt.active i { color: var(--accent); opacity: 0.7; }
+
+.lab-hint { margin-top: var(--s2); font-size: 10px; line-height: 1.6; color: var(--text-3); }

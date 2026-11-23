@@ -25,6 +25,8 @@ import barsPlugin from './viz-plugins/bars.js';
 import wavePlugin from './viz-plugins/wave.js';
 import circularPlugin from './viz-plugins/circular.js';
 import mirrorPlugin from './viz-plugins/mirror.js';
+import oscilloscopePlugin from './viz-plugins/oscilloscope.js';
+import lissajousPlugin from './viz-plugins/lissajous.js';
 
 // 内置插件注册表（热重载时动态 import 覆盖）
 const BUILTIN_PLUGINS = {
@@ -33,6 +35,8 @@ const BUILTIN_PLUGINS = {
   wave: wavePlugin,
   circular: circularPlugin,
   mirror: mirrorPlugin,
+  oscilloscope: oscilloscopePlugin,
+  lissajous: lissajousPlugin,
 };
 
 export class Visualizer {
@@ -73,6 +77,10 @@ export class Visualizer {
     this._extSmoothRmsRef = { value: 0 };
 
     // 插件
+    // 分析算法（可在调试面板切换）
+    this.mapping = options.mapping || 'adaptive';   // linear | log | adaptive | pink
+    this.envelope = options.envelope || 'asym';     // lerp | asym | peak
+
     this.pluginName = options.pluginName || 'surface';
     this.plugin = BUILTIN_PLUGINS[this.pluginName] || surfacePlugin;
 
@@ -184,57 +192,144 @@ export class Visualizer {
   }
 
   /**
-   * 把 FFT 频谱映射成 barCount 个频段 —— 对数分布 + **自适应带宽**
+   * 把 FFT 频谱映射成 barCount 个频段 —— 四种映射算法可切换（调试面板）
    *
-   * 两个历史问题：
-   * 1. 原来按 bin 数**线性**切分，128 bin 平均分给 24 段。实测本机 fftSize=1024
-   *    （512 bin、47Hz/bin），而当前曲目在 **2.6kHz 以上就是精确的 0**
-   *    （B站 AAC 音轨高频被砍 + 该曲本身偏中低频）。固定映射到 10kHz，
-   *    后 2/3 段永远是平的。
-   * 2. 单纯给高频加增益没用 —— 那些 bin 的值就是 0，乘多少还是 0。
+   *   linear   —— 旧做法：按 bin 数平均切分。用于对比“末段躺平”的效果。
+   *   log      —— 固定对数 40Hz~10kHz。中点附近的曲子表现正常，高频被砍的音源末段平。
+   *   adaptive —— 对数 + 自适应带宽：动态检测有效上限，所有段落在有信号的区间（当前默认）。
+   *   pink     —— adaptive + pink-noise 加权（−3dB/倍频程）：抵消高频天然衰减，
+   *               让各段视觉强度更接近“听感均衡”（FL Studio 的 Natural weighting 同思路）。
    *
-   * 做法：动态估计"有效带宽"（从高到低找最后一个有能量的 bin，上升快下降慢地平滑），
-   * 把 barCount 段**对数铺满 [40Hz, 有效上限]**。这样无论音源带宽多少，
-   * 所有段都落在有信号的区间里，末段自然有起伏。
-   * 段内取**最大值**而非平均 —— 段越宽越不会因为个别静音 bin 被拉平。
+   * 段内取峰值而非平均：宽频段不会因为个别静音 bin 被拉平。
    */
   _bandsFromSpectrum(freqData) {
     const n = this.barCount;
     const out = new Array(n).fill(0);
     if (!freqData || !freqData.length) return out;
 
+    const maxBin = freqData.length - 1;
+    const mode = this.mapping || 'adaptive';
+
+    // ── linear：按 bin 数平均切分（历史做法，用于对比）──
+    if (mode === 'linear') {
+      const step = Math.max(1, Math.floor(freqData.length / n));
+      for (let i = 0; i < n; i++) {
+        let sum = 0, cnt = 0;
+        for (let j = 0; j < step; j++) {
+          const idx = i * step + j;
+          if (idx < freqData.length) { sum += freqData[idx]; cnt++; }
+        }
+        out[i] = cnt ? sum / cnt / 255 : 0;
+      }
+      return out;
+    }
+
+    // ── log / adaptive / pink ──
     const sampleRate = (this.audioEngine && this.audioEngine.audioContext
       ? this.audioEngine.audioContext.sampleRate : 48000) || 48000;
     const binHz = sampleRate / 2 / freqData.length;
-    const maxBin = freqData.length - 1;
 
-    // ── 1. 估计有效上限（忽略极低噪声）──
-    const NOISE = 6;                       // 0-255 中低于此视为无信号
-    let top = 8;
-    for (let b = maxBin; b > 8; b--) {
-      if (freqData[b] > NOISE) { top = b; break; }
+    let loBin = 1;
+    let hiBin = maxBin;
+    if (mode === 'log') {
+      const fMin = 40, fMax = 10000;
+      loBin = Math.max(1, Math.floor(fMin / binHz));
+      hiBin = Math.min(maxBin, Math.ceil(fMax / binHz));
+    } else {
+      // adaptive：从高到低找最后一个有能量的 bin
+      const NOISE = 6;
+      let top = 8;
+      for (let b = maxBin; b > 8; b--) {
+        if (freqData[b] > NOISE) { top = b; break; }
+      }
+      if (this._hiBin == null) this._hiBin = top;
+      // 上升快、下降慢：换到高频丰富的曲子立刻扩张，避免低频段忽上忽下
+      this._hiBin += (top - this._hiBin) * (top > this._hiBin ? 0.25 : 0.02);
+      hiBin = Math.max(10, Math.min(maxBin, Math.round(this._hiBin)));
     }
-    if (this._hiBin == null) this._hiBin = top;
-    // 上升快（换到高频丰富的曲子时立刻扩张）、下降慢（避免低频段忽上忽下）
-    const k = top > this._hiBin ? 0.25 : 0.02;
-    this._hiBin += (top - this._hiBin) * k;
-    // 不留余量：上限就是实测的能量边界，否则末段会落进噪声区变成 0
-    const hiBin = Math.max(10, Math.min(maxBin, Math.round(this._hiBin)));
-    const loBin = 1;
 
-    // ── 2. 对数分布到 [loBin, hiBin] ──
     for (let i = 0; i < n; i++) {
       const t0 = i / n, t1 = (i + 1) / n;
-      // 在对数域插值：低频段窄、高频段宽
       const lo = Math.exp(Math.log(loBin + 0.5) + (Math.log(hiBin + 0.5) - Math.log(loBin + 0.5)) * t0);
       const hi = Math.exp(Math.log(loBin + 0.5) + (Math.log(hiBin + 0.5) - Math.log(loBin + 0.5)) * t1);
       const b0 = Math.max(loBin, Math.floor(lo));
       const b1 = Math.max(b0, Math.min(hiBin, Math.ceil(hi)));
       let peak = 0;
       for (let b = b0; b <= b1; b++) if (freqData[b] > peak) peak = freqData[b];
-      // 开方压缩动态范围 + 轻微高频倾斜：末段不用抬头就看得见
-      const tilt = 1 + 0.35 * (i / Math.max(1, n - 1));
-      out[i] = Math.min(1, Math.pow(peak / 255, 0.7) * tilt);
+
+      let v = Math.pow(peak / 255, 0.7);
+
+      if (mode === 'pink') {
+        // pink 加权：−3dB/倍频程 → 增益 ∝ 频率（相对 40Hz 基准），归一化到 [1, 2.2]
+        const binHzMid = ((b0 + b1) / 2) * binHz;
+        const oct = Math.log2(Math.max(40, binHzMid) / 40);
+        const gain = Math.min(2.2, 1 + oct * 0.42);
+        v = Math.min(1, v * gain);
+      } else {
+        // 轻微高频倾斜（原来那套）
+        const tilt = 1 + 0.35 * (i / Math.max(1, n - 1));
+        v = Math.min(1, v * tilt);
+      }
+      out[i] = v;
+    }
+    return out;
+  }
+
+  /** 切换频段映射算法 */
+  setMapping(name) {
+    this.mapping = name;
+    this._hiBin = null;          // 重置自适应带宽状态
+  }
+
+  /** 切换动态包络算法 */
+  setEnvelope(name) {
+    this.envelope = name;
+    this._peaks = null;
+  }
+
+  /** 从时域算 RMS（比频域求和更接近“响度”） */
+  _rmsFromTime() {
+    if (!this.audioEngine || !this.audioEngine.getTimeDomainData) return this._lastRms || 0;
+    const td = this.audioEngine.getTimeDomainData();
+    if (!td || !td.length) return this._lastRms || 0;
+    let sum = 0;
+    for (let i = 0; i < td.length; i++) { const v = td[i]; sum += v * v; }
+    const rms = Math.sqrt(sum / td.length);
+    const v = Math.min(1, rms * 2.4);
+    this._lastRms = this._lastRms == null ? v : this._lastRms + (v - this._lastRms) * 0.25;
+    return this._lastRms;
+  }
+
+  /**
+   * 动态包络（三种算法的差别全在这里）
+   *   lerp —— 单向平滑：上升和下落用同一个系数（旧行为，反应最糊）
+   *   asym —— 非对称：上升快(0.6)、下落慢(0.10)，有“打击感”
+   *   peak —— asym + 峰值保持：每段峰值按 gravity 恒速下落（Winamp 经典做法）
+   */
+  _applyEnvelope(bars) {
+    const n = bars.length;
+    const out = new Array(n);
+    if (!this._envState || this._envState.length !== n) this._envState = new Array(n).fill(0);
+    if (!this._peaks || this._peaks.length !== n) this._peaks = new Array(n).fill(0);
+    const st = this._envState;
+
+    for (let i = 0; i < n; i++) {
+      const v = bars[i] || 0;
+      if (this.envelope === 'lerp') {
+        st[i] += (v - st[i]) * 0.25;
+        out[i] = st[i];
+      } else {
+        const up = 0.6, down = 0.10;
+        st[i] += (v - st[i]) * (v > st[i] ? up : down);
+        if (this.envelope === 'peak') {
+          // 峰值帽：跟涨、按 gravity 下落
+          const p = this._peaks[i];
+          this._peaks[i] = v >= p ? v : Math.max(0, p - 0.010);
+          out[i] = st[i];
+        } else {
+          out[i] = st[i];
+        }
+      }
     }
     return out;
   }
@@ -275,6 +370,8 @@ export class Visualizer {
     } else {
       const freqData = this.audioEngine.getFrequencyData();
       normalizedBars = this._bandsFromSpectrum(freqData);
+      normalizedBars = this._applyEnvelope(normalizedBars);
+      rms = this._rmsFromTime();
     }
 
     // 清空画布
@@ -287,11 +384,21 @@ export class Visualizer {
     const scale = Math.max(0.75, Math.min(2.6, base / 620));
     this._lastScale = scale;
 
+    // 时域 / 立体声（仅部分插件使用；取不到就是 null）
+    let timeData = null, stereo = null;
+    if (this.mode === 'local' && this.audioEngine) {
+      try { timeData = this.audioEngine.getTimeDomainData ? this.audioEngine.getTimeDomainData() : null; } catch { timeData = null; }
+      try { stereo = this.audioEngine.getStereoData ? this.audioEngine.getStereoData() : null; } catch { stereo = null; }
+    }
+
     this.plugin.render(this.ctx, this.width, this.height, {
       bars: normalizedBars,
       rms,
       mode: this.mode,
       scale,
+      time: timeData,
+      stereo,
+      peaks: this._peaks,
     }, {
       smoothValues: this.smoothValues,
       lerp: (a, b, t) => this._lerp(a, b, t),
