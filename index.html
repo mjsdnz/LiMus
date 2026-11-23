@@ -243,19 +243,6 @@
           <div id="np-title">未播放</div>
           <div id="np-artist"></div>
           <div class="np-badges" id="np-badges"></div>
-          <!-- 文字区下方的控制区：默认隐藏，鼠标移到封面列附近才浮现 -->
-          <div id="np-bottombar" class="np-bottombar" aria-hidden="true">
-            <div class="npb-progress">
-              <span id="npb-cur">0:00</span>
-              <input id="npb-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
-              <span id="npb-total">0:00</span>
-            </div>
-            <div class="npb-controls">
-              <button id="npb-prev" class="icon-btn" title="上一首"><svg class="icon"><use href="#i-prev"/></svg></button>
-              <button id="npb-play" class="icon-btn icon-btn-primary" title="播放/暂停"><svg class="icon"><use href="#i-play"/></svg></button>
-              <button id="npb-next" class="icon-btn" title="下一首"><svg class="icon"><use href="#i-next"/></svg></button>
-            </div>
-          </div>
         </div>
       </aside>
 
@@ -267,6 +254,19 @@
       </div>
     </div>
 
+    <!-- 底部控制栏：默认隐藏，鼠标移到窗口底部才浮现 -->
+    <div id="np-bottombar" class="np-bottombar" aria-hidden="true">
+      <div class="npb-progress">
+        <span id="npb-cur">0:00</span>
+        <input id="npb-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+        <span id="npb-total">0:00</span>
+      </div>
+      <div class="npb-controls">
+        <button id="npb-prev" class="icon-btn" title="上一首"><svg class="icon"><use href="#i-prev"/></svg></button>
+        <button id="npb-play" class="icon-btn icon-btn-primary" title="播放/暂停"><svg class="icon"><use href="#i-play"/></svg></button>
+        <button id="npb-next" class="icon-btn" title="下一首"><svg class="icon"><use href="#i-next"/></svg></button>
+      </div>
+    </div>
   </section>
 
   <!-- 侧边队列抽屉（播放坞右侧 ⌄ 唤出） -->

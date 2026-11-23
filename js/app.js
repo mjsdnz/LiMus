@@ -1143,14 +1143,10 @@ document.addEventListener('keydown', (e) => {
   let suppressBottomUntil = 0;
   const setPeekBottom = (on) => layer.classList.toggle('peek-bottom', on);
   // 封面列控制区的热区：aside 的矩形向外扩 40px（鼠标靠近封面/文字就浮现）
+  // 底部控制栏热区：鼠标进入窗口底部 110px 带内，或已在栏上
   const inCoverZone = (e) => {
-    // 整个封面列（含封面、文字、控制区）向外扩 32px
-    const side = document.querySelector('.np-side');
-    if (!side) return false;
-    const r = side.getBoundingClientRect();
-    const pad = 32;
-    return e.clientX >= r.left - pad && e.clientX <= r.right + pad
-        && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+    if (e.target.closest && e.target.closest('#np-bottombar')) return true;
+    return e.clientY >= innerHeight - 110;
   };
   window.addEventListener('mousemove', (e) => {
     if (!isNowOpen()) return;
