@@ -12,7 +12,7 @@ export default {
   description: '新拟物波形',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode } = data;
+    const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -20,7 +20,7 @@ export default {
     for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.2);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 24, padTop = 40, padBottom = 48;
+    const padX = 24 * scale, padTop = 40 * scale, padBottom = 48 * scale;
     const usableW = w - padX * 2;
     const usableH = h - padTop - padBottom;
     const mid = padTop + usableH / 2;
@@ -53,9 +53,9 @@ export default {
       ctx.lineWidth = lw;
       ctx.stroke();
     };
-    draw(2.5, 'rgba(176, 181, 189, 1)', 7);   // 暗影
-    draw(-2.5, 'rgba(255, 255, 255, 1)', 7);  // 高光
-    draw(0, rgba(PALETTE.blue, 1), 4);            // 主体
+    draw(2.5 * scale, 'rgba(176, 181, 189, 1)', 7 * scale);   // 暗影
+    draw(-2.5 * scale, 'rgba(255, 255, 255, 1)', 7 * scale);  // 高光
+    draw(0, rgba(PALETTE.blue, 1), 4 * scale);            // 主体
 
     // 中线（极淡凹槽）
     ctx.beginPath();

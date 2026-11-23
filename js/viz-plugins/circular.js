@@ -13,7 +13,7 @@ export default {
   description: '新拟物环形',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode } = data;
+    const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -22,19 +22,19 @@ export default {
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
     const cx = w / 2, cy = h / 2;
-    const R = Math.max(30, Math.min(w, h) / 2 - 60);
-    const dotR = Math.max(6, R * 0.055);
+    const R = Math.max(30 * scale, Math.min(w, h) / 2 - 60 * scale);
+    const dotR = Math.max(6 * scale, R * 0.055);
 
     ctx.save();
     ctx.globalAlpha = alpha;
 
     // 凹槽环：暗影在外、高光在内（等价于"刻进表面"）
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(184, 188, 194, 0.9)'; ctx.lineWidth = 10; ctx.stroke();
+    ctx.strokeStyle = 'rgba(184, 188, 194, 0.9)'; ctx.lineWidth = 10 * scale; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy + 1.5, R, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'; ctx.lineWidth = 8 * scale; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.strokeStyle = NEU.base; ctx.lineWidth = 8; ctx.stroke();
+    ctx.strokeStyle = NEU.base; ctx.lineWidth = 8 * scale; ctx.stroke();
 
     // 中心凸起圆盘
     neuRaised(ctx, cx - R * 0.42, cy - R * 0.42, R * 0.84, R * 0.84, R * 0.42, NEU.base);
@@ -42,7 +42,7 @@ export default {
     ctx.beginPath();
     ctx.arc(cx, cy, 26 + 22 * Math.min(1, rms || 0), 0, Math.PI * 2);
     ctx.strokeStyle = rgba(PALETTE.blue, 0.7);
-    ctx.lineWidth = 4;
+    ctx.lineWidth = 4 * scale;
     ctx.stroke();
 
     // 沿环的凸起圆点

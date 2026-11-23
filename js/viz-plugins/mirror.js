@@ -13,7 +13,7 @@ export default {
   description: '新拟物镜像',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode } = data;
+    const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -21,13 +21,13 @@ export default {
     for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.25);
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 20;
+    const padX = 20 * scale;
     const usableW = w - padX * 2;
     const mid = h / 2;
-    const maxH = h / 2 - 36;
+    const maxH = h / 2 - 36 * scale;
 
     const step = usableW / n;
-    const barW = Math.max(6, Math.min(18, step * 0.58));
+    const barW = Math.max(6 * scale, Math.min(18 * scale, step * 0.58));
     const r = barW / 2;
 
     ctx.save();

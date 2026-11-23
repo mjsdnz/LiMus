@@ -183,6 +183,62 @@ export class Visualizer {
     this.height = cssH;
   }
 
+  /**
+   * 把 FFT 频谱映射成 barCount 个频段 —— 对数分布 + **自适应带宽**
+   *
+   * 两个历史问题：
+   * 1. 原来按 bin 数**线性**切分，128 bin 平均分给 24 段。实测本机 fftSize=1024
+   *    （512 bin、47Hz/bin），而当前曲目在 **2.6kHz 以上就是精确的 0**
+   *    （B站 AAC 音轨高频被砍 + 该曲本身偏中低频）。固定映射到 10kHz，
+   *    后 2/3 段永远是平的。
+   * 2. 单纯给高频加增益没用 —— 那些 bin 的值就是 0，乘多少还是 0。
+   *
+   * 做法：动态估计"有效带宽"（从高到低找最后一个有能量的 bin，上升快下降慢地平滑），
+   * 把 barCount 段**对数铺满 [40Hz, 有效上限]**。这样无论音源带宽多少，
+   * 所有段都落在有信号的区间里，末段自然有起伏。
+   * 段内取**最大值**而非平均 —— 段越宽越不会因为个别静音 bin 被拉平。
+   */
+  _bandsFromSpectrum(freqData) {
+    const n = this.barCount;
+    const out = new Array(n).fill(0);
+    if (!freqData || !freqData.length) return out;
+
+    const sampleRate = (this.audioEngine && this.audioEngine.audioContext
+      ? this.audioEngine.audioContext.sampleRate : 48000) || 48000;
+    const binHz = sampleRate / 2 / freqData.length;
+    const maxBin = freqData.length - 1;
+
+    // ── 1. 估计有效上限（忽略极低噪声）──
+    const NOISE = 6;                       // 0-255 中低于此视为无信号
+    let top = 8;
+    for (let b = maxBin; b > 8; b--) {
+      if (freqData[b] > NOISE) { top = b; break; }
+    }
+    if (this._hiBin == null) this._hiBin = top;
+    // 上升快（换到高频丰富的曲子时立刻扩张）、下降慢（避免低频段忽上忽下）
+    const k = top > this._hiBin ? 0.25 : 0.02;
+    this._hiBin += (top - this._hiBin) * k;
+    // 不留余量：上限就是实测的能量边界，否则末段会落进噪声区变成 0
+    const hiBin = Math.max(10, Math.min(maxBin, Math.round(this._hiBin)));
+    const loBin = 1;
+
+    // ── 2. 对数分布到 [loBin, hiBin] ──
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n;
+      // 在对数域插值：低频段窄、高频段宽
+      const lo = Math.exp(Math.log(loBin + 0.5) + (Math.log(hiBin + 0.5) - Math.log(loBin + 0.5)) * t0);
+      const hi = Math.exp(Math.log(loBin + 0.5) + (Math.log(hiBin + 0.5) - Math.log(loBin + 0.5)) * t1);
+      const b0 = Math.max(loBin, Math.floor(lo));
+      const b1 = Math.max(b0, Math.min(hiBin, Math.ceil(hi)));
+      let peak = 0;
+      for (let b = b0; b <= b1; b++) if (freqData[b] > peak) peak = freqData[b];
+      // 开方压缩动态范围 + 轻微高频倾斜：末段不用抬头就看得见
+      const tilt = 1 + 0.35 * (i / Math.max(1, n - 1));
+      out[i] = Math.min(1, Math.pow(peak / 255, 0.7) * tilt);
+    }
+    return out;
+  }
+
   _lerp(a, b, t) {
     return a + (b - a) * t;
   }
@@ -218,26 +274,24 @@ export class Visualizer {
       rms = this.extRms;
     } else {
       const freqData = this.audioEngine.getFrequencyData();
-      const sampleStep = Math.max(1, Math.floor(freqData.length / this.barCount));
-      normalizedBars = new Array(this.barCount).fill(0);
-      for (let i = 0; i < this.barCount; i++) {
-        let sum = 0, count = 0;
-        for (let j = 0; j < sampleStep; j++) {
-          const idx = i * sampleStep + j;
-          if (idx < freqData.length) { sum += freqData[idx]; count++; }
-        }
-        normalizedBars[i] = count > 0 ? sum / count / 255 : 0;
-      }
+      normalizedBars = this._bandsFromSpectrum(freqData);
     }
 
     // 清空画布
     this.ctx.clearRect(0, 0, this.width, this.height);
 
     // 委托给插件渲染
+    // 缩放因子：所有写死的 px（线宽、点半径、间距）都乘它，
+    // 让可视化随窗口等比放大，而不是大屏上一堆细线
+    const base = Math.min(this.width, this.height);
+    const scale = Math.max(0.75, Math.min(2.6, base / 620));
+    this._lastScale = scale;
+
     this.plugin.render(this.ctx, this.width, this.height, {
       bars: normalizedBars,
       rms,
       mode: this.mode,
+      scale,
     }, {
       smoothValues: this.smoothValues,
       lerp: (a, b, t) => this._lerp(a, b, t),

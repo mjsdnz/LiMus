@@ -70,7 +70,7 @@ export default {
   description: '凹面动态线',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode } = data;
+    const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -134,7 +134,7 @@ export default {
     ctx.beginPath();
     monotonePath(ctx, floor);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * scale;
     ctx.lineJoin = 'round';
     ctx.stroke();
 
@@ -180,7 +180,7 @@ export default {
     ctx.beginPath();
     monotonePath(ctx, topEdge);
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.lineWidth = 2;
+    ctx.lineWidth = 2 * scale;
     ctx.stroke();
 
     ctx.restore();

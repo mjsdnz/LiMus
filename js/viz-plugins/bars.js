@@ -15,7 +15,7 @@ export default {
   description: '新拟物柱状',
 
   render(ctx, w, h, data, opts) {
-    const { bars, rms, mode } = data;
+    const { bars, rms, mode, scale = 1 } = data;
     const n = bars.length;
     if (!n || w <= 0 || h <= 0) return;
     const { smoothValues, lerp } = opts;
@@ -27,13 +27,13 @@ export default {
     for (let i = 0; i < n; i++) fused[i] = smoothField(((i + 0.5) / n) * w, w, smoothValues, { sigmaCells: 0.9 });
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 16, padTop = 28, padBottom = 32;
+    const padX = 16 * scale, padTop = 28 * scale, padBottom = 32 * scale;
     const usableW = w - padX * 2;
     const usableH = h - padTop - padBottom;
     const baseline = h - padBottom;
 
     const slot = usableW / n;
-    const barW = Math.max(10, Math.min(26, slot * 0.66));
+    const barW = Math.max(10 * scale, Math.min(26 * scale, slot * 0.66));
     const step = usableW / n;
     const r = barW / 2;
 
