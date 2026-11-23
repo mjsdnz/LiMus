@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LiMus 可视化方案预览</title>
+<style>
+  /* ============================================================
+     视觉基调沿用 LiMus 的新拟物：基底 #E0E5EC，暗影 #B8BCC2，高光 #FFF
+     ============================================================ */
+  :root {
+    --base: #E0E5EC;
+    --base-2: #E8EDF3;
+    --dark: #B8BCC2;
+    --light: #FFFFFF;
+    --text: #3D4451;
+    --text-2: #5C6477;
+    --text-3: #8A93A6;
+    --accent: #6D5DFC;
+    --r-sm: 12px;
+    --r-md: 16px;
+    --r-lg: 24px;
+    --raise: 8px 8px 16px var(--dark), -8px -8px 16px var(--light);
+    --raise-sm: 4px 4px 8px var(--dark), -4px -4px 8px var(--light);
+    --inset: inset 6px 6px 12px var(--dark), inset -6px -6px 12px var(--light);
+    --ease: cubic-bezier(0.32, 0.72, 0.32, 1);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    min-height: 100vh;
+    background: var(--base);
+    color: var(--text);
+    font: 14px/1.6 "Inter", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 28px 32px 48px;
+  }
+  h1 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub { margin-top: 6px; font-size: 13px; color: var(--text-3); }
+
+  /* ---------- 设计语言说明 ---------- */
+  .principles {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px;
+    margin: 20px 0 24px;
+  }
+  .p-card {
+    padding: 14px 16px; border-radius: var(--r-md);
+    background: var(--base); box-shadow: var(--raise-sm);
+  }
+  .p-card b { display: block; font-size: 12px; font-weight: 600; color: var(--text-2); letter-spacing: 0.04em; }
+  .p-card span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-3); line-height: 1.65; }
+
+  /* ---------- 工具栏 ---------- */
+  .toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    padding: 14px 18px; border-radius: var(--r-lg);
+    background: var(--base); box-shadow: var(--raise);
+    margin-bottom: 22px;
+  }
+  .btn {
+    height: 38px; padding: 0 18px; border: none; cursor: pointer;
+    border-radius: 999px; background: var(--base); color: var(--text-2);
+    font: inherit; font-size: 13px; font-weight: 500;
+    box-shadow: var(--raise-sm);
+    transition: box-shadow 160ms var(--ease), color 160ms var(--ease), transform 160ms var(--ease);
+  }
+  .btn:hover { color: var(--text); box-shadow: 4px 4px 10px var(--dark), -4px -4px 10px var(--light); }
+  .btn:active { box-shadow: var(--inset); transform: scale(0.98); }
+  .btn.primary { background: var(--accent); color: #fff; box-shadow: 6px 6px 14px var(--dark), -6px -6px 14px var(--light); }
+  .btn.primary:hover { background: #5B4BE8; }
+  .file-label {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 38px; padding: 0 18px; border-radius: 999px;
+    background: var(--base); color: var(--text-2); font-size: 13px; font-weight: 500;
+    box-shadow: var(--inset); cursor: pointer;
+  }
+  .file-label input { display: none; }
+  .sliders { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; margin-left: auto; }
+  .slider { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--text-3); }
+  .slider input[type=range] { width: 108px; -webkit-appearance: none; appearance: none; height: 18px; background: transparent; }
+  .slider input[type=range]::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 999px; background: var(--base); box-shadow: var(--inset);
+  }
+  .slider input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px;
+    border-radius: 50%; background: var(--base);
+    box-shadow: 2px 2px 5px var(--dark), -2px -2px 5px var(--light);
+  }
+  .slider output { min-width: 34px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+  /* ---------- 三块预览 ---------- */
+  .stage {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px;
+  }
+  .panel {
+    border-radius: var(--r-lg);
+    background: var(--base);
+    box-shadow: var(--raise);
+    padding: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+    transition: box-shadow 200ms var(--ease), transform 200ms var(--ease);
+  }
+  .panel:hover { transform: translateY(-2px); box-shadow: 10px 10px 24px var(--dark), -10px -10px 24px var(--light); }
+  .panel-head { display: flex; align-items: baseline; gap: 8px; padding: 0 4px; }
+  .panel-head h2 { font-size: 15px; font-weight: 600; }
+  .panel-head em { font-style: normal; font-size: 11px; color: var(--text-3); letter-spacing: 0.04em; }
+  .panel canvas {
+    width: 100%; aspect-ratio: 4 / 3; display: block;
+    border-radius: var(--r-md);
+    background: var(--base);
+    box-shadow: var(--inset);
+  }
+  .panel-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; font-size: 11px; color: var(--text-3); }
+  .panel-foot .tag { padding: 2px 8px; border-radius: 999px; box-shadow: var(--inset); color: var(--text-2); }
+
+  /* 展开某个方案 */
+  .panel.expanded {
+    position: fixed; inset: 24px; z-index: 50;
+    box-shadow: 20px 20px 60px rgba(0,0,0,0.18), var(--raise);
+  }
+  .panel.expanded canvas { aspect-ratio: auto; flex: 1; min-height: 0; }
+  .hint { margin-top: 24px; font-size: 12px; color: var(--text-3); line-height: 1.8; }
+  kbd {
+    padding: 1px 6px; border-radius: 6px; box-shadow: var(--inset);
+    font: inherit; font-size: 11px; color: var(--text-2);
+  }
+  @media (max-width: 980px) {
+    .stage, .principles { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<h1>可视化方案预览 · 三个方向</h1>
+<p class="sub">约束：低饱和、低频运动、低对比、有质感 —— 目标是「陪伴」而不是「表演」</p>
+
+<div class="principles">
+  <div class="p-card">
+    <b>CALM TECHNOLOGY</b>
+    <span>Amber Case：技术应占用「最小可能的注意力」，利用**周边**传达信息，不需要人盯着看。</span>
+  </div>
+  <div class="p-card">
+    <b>TONAL ELEVATION</b>
+    <span>Material 3：层次先靠**明度**，再靠阴影。单一色系 + 中性色承担其余，不引入新彩色。</span>
+  </div>
+  <div class="p-card">
+    <b>SPRING INERTIA</b>
+    <span>Luma 的做法：声音只提供「起跳力」，回落交给阻尼弹簧；辉光用拉伸指数
+    <code>exp(-6·|x/R|^1.65)</code> 而不是高斯，所以边缘更软、不像灯泡。</span>
+  </div>
+  <div class="p-card">
+    <b>SLOW MOTION</b>
+    <span>周期 20–40 秒、只做缓入缓出、不做弹跳；并遵守系统的「减少动态」设置。</span>
+  </div>
+</div>
+
+<div class="toolbar">
+  <button id="play" class="btn primary">▶ 播放演示音频</button>
+  <label class="file-label">
+    <span>拖入或选择音频</span>
+    <input id="file" type="file" accept="audio/*" />
+  </label>
+  <span id="srcName" class="slider" style="color: var(--text-3)">演示音（合成）</span>
+  <div class="sliders">
+    <label class="slider">速度 <input id="speed" type="range" min="0.3" max="2" step="0.05" value="1" /><output id="speedOut">1.00×</output></label>
+    <label class="slider">强度 <input id="gain" type="range" min="0" max="1.6" step="0.05" value="1" /><output id="gainOut">1.00</output></label>
+    <label class="slider">色量 <input id="hue" type="range" min="0" max="1" step="0.05" value="0.55" /><output id="hueOut">0.55</output></label>
+  </div>
+</div>
+
+<div class="stage" id="stage">
+  <section class="panel" data-scheme="bloom">
+    <div class="panel-head"><h2>A · 封面光晕</h2><em>AMBIENT BLOOM</em></div>
+    <canvas id="c-bloom"></canvas>
+    <div class="panel-foot"><span>封面取色 · 30s 漂移 · 低频脉动 ±4%</span><span class="tag">点击放大</span></div>
+  </section>
+
+  <section class="panel" data-scheme="horizon">
+    <div class="panel-head"><h2>B · 极简地平线</h2><em>HORIZON</em></div>
+    <canvas id="c-horizon"></canvas>
+    <div class="panel-foot"><span>单色明度分层 · 重音轻颤</span><span class="tag">点击放大</span></div>
+  </section>
+
+  <section class="panel" data-scheme="ring">
+    <div class="panel-head"><h2>D · 粒子环</h2><em>PARTICLE RING · 参考 Luma</em></div>
+    <canvas id="c-ring"></canvas>
+    <div class="panel-foot"><span>弹簧惯性 · 等面积粒子 · 拉伸指数辉光</span><span class="tag">点击放大</span></div>
+  </section>
+
+  <section class="panel" data-scheme="groove">
+    <div class="panel-head"><h2>C · 拟物纹路</h2><em>GROOVE</em></div>
+    <canvas id="c-groove"></canvas>
+    <div class="panel-foot"><span>唱片纹路 · 30s 一圈 · 低频呼吸</span><span class="tag">点击放大</span></div>
+  </section>
+</div>
+
+<p class="hint">
+  操作：点 <kbd>播放演示音频</kbd> 开始（浏览器要求手势授权音频）；也可把 mp3 拖进来。<br />
+  点任一预览块可放大，<kbd>Esc</kbd> 收起；参数实时作用于三块，方便横向比较。
+</p>
+
+<script type="module">
+/* ================================================================
+   音频：默认用合成演示信号（无人声、节奏稳定），也可以换成用户文件
+   三块画布共享同一个 AnalyserNode
+   ================================================================ */
+const state = {
+  ctx: null,
+  analyser: null,
+  freq: null,
+  time: null,
+  bass: 0, mid: 0, treb: 0, rms: 0,
+  bassS: 0, midS: 0, rmsS: 0,   // 平滑后
+  beat: 0,                       // 重音脉冲（0..1，衰减）
+  lastBass: 0,
+  playing: false,
+  speed: 1,
+  gain: 1,
+  hue: 0.55,
+  cover: null,                   // 封面主色数组
+  reduceMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+};
+
+/* ---------- Analyser 绑定 ---------- */
+function attachSource(node, ctx) {
+  const an = ctx.createAnalyser();
+  an.fftSize = 1024;
+  an.smoothingTimeConstant = 0.75;
+  node.connect(an);
+  an.connect(ctx.destination);
+  state.analyser = an;
+  state.freq = new Uint8Array(an.frequencyBinCount);
+  state.time = new Float32Array(an.fftSize);
+}
+
+/* ---------- 演示音：pad + 节拍 ---------- */
+function startDemo() {
+  const ctx = new AudioContext();
+  state.ctx = ctx;
+
+  const master = ctx.createGain();
+  master.gain.value = 0.22;
+  master.connect(ctx.destination);
+
+  // 三个缓慢流动的和弦（Am9 / Fmaj7 / Cmaj7）
+  const chord = [220, 261.63, 329.63, 392.0];
+  const pad = ctx.createGain();
+  pad.gain.value = 0.5;
+  pad.connect(master);
+  chord.forEach((f, i) => {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.value = 0.06 / (i + 1);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.03 + i * 0.017;
+    const lg = ctx.createGain();
+    lg.gain.value = 0.03 / (i + 1);
+    lfo.connect(lg).connect(g.gain);
+    o.connect(g).connect(pad);
+    o.start(); lfo.start();
+  });
+
+  // 节拍：每 0.5s 一个低频 kick
+  const kick = () => {
+    if (!state.playing) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+    g.gain.setValueAtTime(0.5, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    o.connect(g).connect(master);
+    o.start(t); o.stop(t + 0.34);
+  };
+  const timer = setInterval(kick, 500);
+  state._timer = timer;
+
+  attachSource(master, ctx);
+  state.playing = true;
+}
+
+/* ---------- 用户音频文件 ---------- */
+async function useFile(file) {
+  stopAll();
+  const ctx = new AudioContext();
+  state.ctx = ctx;
+  const buf = await file.arrayBuffer();
+  const audio = await ctx.decodeAudioData(buf);
+  const src = ctx.createBufferSource();
+  src.buffer = audio;
+  src.loop = true;
+  attachSource(src, ctx);
+  src.start();
+  state.playing = true;
+  document.getElementById('srcName').textContent = file.name;
+  // 顺便把封面取色换成"从音频文件名哈希"的稳定色？保持简单：不改
+}
+
+function stopAll() {
+  if (state._timer) clearInterval(state._timer);
+  if (state.ctx) { try { state.ctx.close(); } catch {} }
+  state.ctx = null; state.analyser = null; state.playing = false;
+}
+
+/* ---------- 每帧取特征 ---------- */
+function readAudio(dt) {
+  if (!state.analyser) {
+    // 没有音频时给一个极慢的"呼吸"，避免画面死掉
+    const t = performance.now() / 1000;
+    state.bassS = 0.18 + 0.06 * Math.sin(t * 0.35);
+    state.midS = 0.16 + 0.05 * Math.sin(t * 0.21 + 1.2);
+    state.rmsS = 0.16;
+    state.beat *= 0.94;
+    return;
+  }
+  const an = state.analyser;
+  an.getByteFrequencyData(state.freq);
+  an.getFloatTimeDomainData(state.time);
+
+  // 频段能量（bass < 250Hz / mid 250-2k / treble 2k+）
+  const binHz = (state.ctx.sampleRate / 2) / state.freq.length;
+  const avg = (from, to) => {
+    const a = Math.max(0, Math.floor(from / binHz));
+    const b = Math.min(state.freq.length - 1, Math.ceil(to / binHz));
+    let s = 0, n = 0;
+    for (let i = a; i <= b; i++) { s += state.freq[i]; n++; }
+    return n ? s / n / 255 : 0;
+  };
+  state.bass = avg(30, 250);
+  state.mid = avg(250, 2000);
+  state.treb = avg(2000, 8000);
+
+  let sum = 0;
+  for (let i = 0; i < state.time.length; i++) sum += state.time[i] * state.time[i];
+  state.rms = Math.sqrt(sum / state.time.length);
+
+  // 平滑（非对称：上升快、下落慢，但不夸张）
+  const up = 1 - Math.pow(0.001, dt), dn = 1 - Math.pow(0.35, dt);
+  state.bassS += (state.bass - state.bassS) * (state.bass > state.bassS ? up : dn);
+  state.midS += (state.mid - state.midS) * (state.mid > state.midS ? up : dn);
+  state.rmsS += (Math.min(1, state.rms * 2.2) - state.rmsS) * (Math.min(1, state.rms * 2.2) > state.rmsS ? up : dn);
+
+  // 重音：bass 超过慢均值一定比例 → 触发一次脉冲
+  if (state.bass > state.lastBass * 1.32 && state.bass > 0.12) state.beat = 1;
+  state.lastBass = state.bass * 0.9 + state.lastBass * 0.1;
+  state.beat *= Math.pow(0.06, dt);   // 每秒衰减到 6%
+}
+
+/* ================================================================
+   A · 封面光晕：从封面取 4 个主色，做极慢漂移的低饱和光团
+   ================================================================ */
+const bloom = {
+  blobs: [],
+  palette: null,
+};
+
+/** 从图片取 4 个主色（4x4 网格平均 + 简单去重，够用且无需依赖） */
+function paletteFromImage(img) {
+  const c = document.createElement('canvas');
+  const S = 32;
+  c.width = S; c.height = S;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, S, S);
+  const d = g.getImageData(0, 0, S, S).data;
+  const buckets = new Map();
+  for (let i = 0; i < d.length; i += 4) {
+    const r = d[i], gg = d[i+1], b = d[i+2];
+    // 量化到 24 级，聚合同色
+    const key = ((r >> 4) << 8) | ((gg >> 4) << 4) | (b >> 4);
+    const cur = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+    cur.r += r; cur.g += gg; cur.b += b; cur.n++;
+    buckets.set(key, cur);
+  }
+  const sorted = [...buckets.values()].sort((a, b) => b.n - a.n).slice(0, 6)
+    .map(v => [Math.round(v.r / v.n), Math.round(v.g / v.n), Math.round(v.b / v.n)]);
+
+  // 去重（色距 > 40 才算不同色）
+  const out = [];
+  for (const col of sorted) {
+    if (out.every(o => Math.hypot(o[0]-col[0], o[1]-col[1], o[2]-col[2]) > 40)) out.push(col);
+    if (out.length >= 4) break;
+  }
+  return out.length ? out : [[120, 130, 170], [150, 140, 190], [110, 150, 160], [170, 150, 160]];
+}
+
+function initBloom() {
+  const base = bloom.palette || [[120, 130, 170], [150, 140, 190], [110, 150, 160], [170, 150, 160]];
+  bloom.blobs = base.map((col, i) => ({
+    col,
+    // 每个光团的漂移是两条不同周期的正弦，合成缓慢的利萨如轨迹
+    ax: 0.22 + i * 0.04, ay: 0.18 + i * 0.03,
+    px: i * 1.7, py: i * 2.3,
+    fx: 0.011 + i * 0.0035, fy: 0.008 + i * 0.0027,
+    r: 0.34 + i * 0.05,
+  }));
+}
+
+function drawBloom(ctx, w, h, t) {
+  ctx.clearRect(0, 0, w, h);
+  // 底色：略浅的基底，让光团有"浮在表面"的感觉
+  ctx.fillStyle = '#E4E9F0';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!bloom.blobs.length) initBloom();
+
+  const sp = state.speed;
+  const g = state.gain;
+  const pulse = 1 + state.beat * 0.10;         // 重音时整体轻微放大
+  const breathe = 1 + state.bassS * 0.16 * g;  // 低频呼吸
+
+  ctx.globalCompositeOperation = 'source-over';
+  for (const b of bloom.blobs) {
+    const x = w * (0.5 + b.ax * Math.sin(t * b.fx * sp * 6.28 + b.px));
+    const y = h * (0.5 + b.ay * Math.cos(t * b.fy * sp * 6.28 + b.py));
+    const rad = Math.min(w, h) * b.r * breathe * pulse;
+    // 低饱和：向基底色混合 55%，避免"荧光"
+    // 色量滑杆：0=几乎无彩色，1=接近原色（上限仍向基底混 25%，避免荧光）
+    const mix = 0.25 + state.hue * 0.75;
+    const col = b.col.map(c => Math.round(c * mix + 228 * (1 - mix)));
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, `rgba(${col.join(',')},0.58)`);
+    grad.addColorStop(0.5, `rgba(${col.join(',')},0.28)`);
+    grad.addColorStop(1, `rgba(${col.join(',')},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 顶部一层极淡的高光（新拟物的受光面）
+  const top = ctx.createLinearGradient(0, 0, 0, h);
+  top.addColorStop(0, 'rgba(255,255,255,0.30)');
+  top.addColorStop(0.5, 'rgba(255,255,255,0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(0, 0, w, h);
+}
+
+/* ================================================================
+   B · 极简地平线：一条缓动曲线 + 下方明度分层
+   ================================================================ */
+function drawHorizon(ctx, w, h, t) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#E4E9F0';
+  ctx.fillRect(0, 0, w, h);
+
+  const sp = state.speed;
+  const g = state.gain;
+  const baseY = h * 0.62;
+  // 整体随低频轻微上下（最多 3% 高度，绝不跳）
+  const lift = (state.bassS - 0.2) * h * 0.06 * g - state.beat * h * 0.012;
+
+  // 三层：由浅到深（tonal elevation：靠明度分层）
+  // tonal elevation：只用同色系的明度差，三层渐变都向下淡出
+  const layers = [
+    { col0: 'rgba(206,214,226,0.85)', col1: 'rgba(214,221,231,0.45)', col2: 'rgba(224,229,236,0)', amp: 0.040, phase: 0.0 },
+    { col0: 'rgba(196,205,219,0.70)', col1: 'rgba(206,214,226,0.32)', col2: 'rgba(224,229,236,0)', amp: 0.030, phase: 1.9 },
+    { col0: 'rgba(186,196,212,0.55)', col1: 'rgba(200,209,222,0.22)', col2: 'rgba(224,229,236,0)', amp: 0.020, phase: 3.7 },
+  ];
+
+  let topPts = null;
+  layers.forEach((L, li) => {
+    const offset = (li + 1) * h * 0.028;
+    const pts = [];
+    const stepX = Math.max(2, w / 160);
+    for (let x = 0; x <= w; x += stepX) {
+      const u = x / w;
+      // 慢速行波：两个不同周期的正弦叠加，避免"机器感"
+      const wave =
+        Math.sin(u * 6.1 + t * 0.22 * sp + L.phase) * L.amp +
+        Math.sin(u * 13.7 - t * 0.13 * sp + L.phase * 1.7) * L.amp * 0.45;
+      pts.push({ x, y: baseY + offset + lift + wave * h * (1 + state.midS * 0.5 * g) });
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    // 向下渐隐：不是一大块实心色，越往下越透明，视觉更轻
+    const topY = Math.min(...pts.map(p => p.y));
+    const fill = ctx.createLinearGradient(0, topY, 0, h);
+    fill.addColorStop(0, L.col0);
+    fill.addColorStop(0.55, L.col1);
+    fill.addColorStop(1, L.col2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (li === 0) topPts = pts;
+  });
+
+  // 地平线高光：直接描最上层那条曲线（另算一条会"飘"成悬空的白弧）
+  if (topPts) {
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
+}
+
+/* ================================================================
+   C · 拟物纹路：唱片的同心圆沟槽，缓慢旋转 + 低频呼吸
+   ================================================================ */
+function drawGroove(ctx, w, h, t) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#E4E9F0';
+  ctx.fillRect(0, 0, w, h);
+
+  const cx = w / 2, cy = h / 2;
+  const sp = state.speed;
+  const R = Math.min(w, h) * 0.46;
+  const breathe = 1 + (state.bassS - 0.2) * 0.06 * state.gain + state.beat * 0.012;
+
+  // 旋转的相位：用于让"纹路的明暗"缓慢移动，模拟唱片转动
+  const rot = t * 0.10 * sp;
+
+  const N = 34;
+  for (let i = N; i >= 1; i--) {
+    const r = (i / N) * R * breathe;
+    // 明暗交替：模拟深沟槽 + 反光；越靠外对比越低
+    const k = i / N;
+    const light = 0.5 + 0.5 * Math.cos(i * 2.1 + rot * 3.0);
+    const a = 0.10 + 0.16 * (1 - k);
+    // 用两段弧分别画亮边和暗边（浮雕感）
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = light > 0.5
+      ? `rgba(255,255,255,${(a * 1.15).toFixed(3)})`
+      : `rgba(150,156,172,${(a * 0.9).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1, (R / N) * 0.7);
+    ctx.stroke();
+  }
+
+  // 中心标签：新拟物圆盘 + accent 细环
+  const labelR = R * 0.22;
+  const disc = ctx.createRadialGradient(cx - labelR * 0.4, cy - labelR * 0.4, 0, cx, cy, labelR);
+  disc.addColorStop(0, '#EDF1F6');
+  disc.addColorStop(1, '#D8DEE7');
+  ctx.beginPath();
+  ctx.arc(cx, cy, labelR, 0, Math.PI * 2);
+  ctx.fillStyle = disc;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(109,93,252,0.35)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, labelR * 0.62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 中心孔
+  ctx.beginPath();
+  ctx.arc(cx, cy, Math.max(2, labelR * 0.10), 0, Math.PI * 2);
+  ctx.fillStyle = '#B8BCC2';
+  ctx.fill();
+}
+
+/* ================================================================
+   D · 粒子环 —— 运动模型参考 Luma（MIT）的 design.md
+   ----------------------------------------------------------------
+   三个关键点直接来自它的架构文档：
+   1. 「音乐驱动全局弹簧位移，内部脉冲混合驱动响应与更自由的阻尼弹簧」
+      → 用 spring-damper（x'' = -k(x−target) − c·x'），而不是数值插值。
+        声音只给"起跳力"，回落由弹簧自己完成 —— 这是惯性的来源。
+   2. 「等面积粒子锚点 + 稳定抖动，避免经纬网格和极点拥挤」
+      → 环上按等面积分布（r = √u），角度加固定相位抖动，密度均匀。
+   3. 「可分离 17-tap 拉伸指数权重 exp(-6·|x/R|^1.65)」
+      → 辉光用拉伸指数（比高斯"肩"更宽、边缘更软），不是普通径向渐变。
+   ================================================================ */
+const ring = {
+  parts: [],
+  sOut: { x: 0, v: 0 },     // 外层弹簧
+  sIn: [],                  // 内部脉冲弹簧（每个一段，独立回落）
+  rot: 0,
+};
+
+function initRing() {
+  const N = 900;
+  ring.parts = [];
+  for (let i = 0; i < N; i++) {
+    // 等面积：外环用 √u 分布半径，再叠一点内层粒子
+    const u = i / N;
+    const layer = u < 0.22 ? 'inner' : 'outer';
+    // 收窄半径分布：粒子集中成"环"而不是雾
+    const rr = layer === 'inner'
+      ? 0.40 + 0.08 * Math.sqrt(Math.random())
+      : 0.78 + 0.20 * Math.sqrt((u - 0.22) / 0.78);
+    ring.parts.push({
+      ang: Math.random() * Math.PI * 2,
+      rad: rr,
+      // 稳定抖动：每个粒子固定的相位/尺寸，不每帧随机，避免闪烁
+      size: 0.8 + Math.random() * 1.9,
+      jitter: (Math.random() - 0.5) * 0.05,
+      layer,
+      spin: layer === 'inner' ? 1.7 : 1.0,
+    });
+  }
+  ring.sIn = new Array(6).fill(0).map(() => ({ x: 0, v: 0, ph: Math.random() * 6.28 }));
+}
+
+/** 阻尼弹簧积分（半隐式欧拉，dt 已限制在 50ms 内，稳定） */
+function springStep(s, target, k, c, dt) {
+  const a = -k * (s.x - target) - c * s.v;
+  s.v += a * dt;
+  s.x += s.v * dt;
+  return s.x;
+}
+
+function drawRing(ctx, w, h, t) {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#E6EBF1';
+  ctx.fillRect(0, 0, w, h);
+  if (!ring.parts.length) initRing();
+
+  const sp = state.speed;
+  const g = state.gain;
+  const cx = w / 2, cy = h / 2;
+  const R = Math.min(w, h) * 0.30;          // 留白：辉光不贴边（Luma 也留了 margin）
+
+  // ── 弹簧：声音只给"起跳力"，回落靠阻尼 ──
+  const kick = state.beat * 0.9 + state.bassS * 0.55 * g;
+  ring.sOut.v += kick * 2.2;                // 冲量（不是直接把位置设成目标值）
+  const outScale = 1 + springStep(ring.sOut, 0, 26, 6.5, 1 / 60) * 0.42;
+
+  // 内部脉冲：6 段轮流被鼓点踢一下，各自自由回落
+  const seg = Math.floor(t * 3.1) % 6;
+  ring.sIn[seg].v += state.beat * 1.6 + state.midS * 0.10 * g;
+  const innerPulse = ring.sIn.map((s, i) => {
+    const v = springStep(s, 0, 30 + i * 2, 7.5, 1 / 60);
+    return v;
+  });
+
+  ring.rot += (0.06 + state.bassS * 0.12) * sp / 60;
+
+  // ── 拉伸指数辉光（Luma 的 exp(-6·|x/R|^1.65) 近似）──
+  const glowR = R * (2.1 + outScale * 0.25);
+  const gl = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+  // 用多个 stop 拟合非高斯衰减：中心亮、中段迅速减弱、尾部长而软
+  const A = 0.26 + state.rmsS * 0.16 * g;
+  gl.addColorStop(0.00, `rgba(109,93,252,${(A * 0.85).toFixed(3)})`);
+  gl.addColorStop(0.18, `rgba(109,93,252,${(A * 0.55).toFixed(3)})`);
+  gl.addColorStop(0.42, `rgba(122,120,220,${(A * 0.26).toFixed(3)})`);
+  gl.addColorStop(0.68, `rgba(140,150,200,${(A * 0.10).toFixed(3)})`);
+  gl.addColorStop(1.00, 'rgba(150,160,200,0)');
+  ctx.fillStyle = gl;
+  ctx.beginPath();
+  ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // ── 粒子环 ──
+  for (const p of ring.parts) {
+    const ang = p.ang + ring.rot * p.spin * (p.layer === 'inner' ? 1.35 : 1);
+    const innerIdx = Math.floor((p.ang / (Math.PI * 2)) * 6) % 6;
+    const breathe = p.layer === 'inner'
+      ? 1 + innerPulse[innerIdx] * 0.55
+      : outScale;
+    // 音量让粒子沿半径轻微外扩（低频行波与鼓点分开作用）
+    const wave = Math.sin(ang * 3 + t * 0.9 * sp) * 0.012 * (0.5 + state.bassS);
+    const r = R * (p.rad * breathe + p.jitter + wave);
+    const x = cx + Math.cos(ang) * r;
+    const y = cy + Math.sin(ang) * r * 0.94;   // 略压扁，像"环"不是"圆"
+
+    // 亮度：外缘更淡、内层更实（体积感）
+    const base = p.layer === 'inner' ? 0.44 : 0.28;
+    const bright = base + state.rmsS * 0.40 * g;
+    // 密集处的"升温"：靠近水平轴的一小段更亮（模拟材质覆盖率阈值）
+    const heat = Math.max(0, 1 - Math.abs(((ang % (Math.PI * 2)) + Math.PI) % (Math.PI * 2) - Math.PI) / 1.1);
+    const hot = Math.min(1, bright * (0.5 + heat * 0.9));
+
+    ctx.beginPath();
+    ctx.arc(x, y, p.size * (0.8 + state.rmsS * 0.5), 0, Math.PI * 2);
+    ctx.fillStyle = hot > 0.62
+      ? `rgba(255,255,255,${(0.38 + hot * 0.50).toFixed(3)})`   // 密集 → 向白升温
+      : `rgba(109,93,252,${(0.22 + hot * 0.50).toFixed(3)})`;
+    ctx.fill();
+  }
+
+  // ── 中心：极淡的核（不抢戏）──
+  const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.55);
+  core.addColorStop(0, 'rgba(255,255,255,0.55)');
+  core.addColorStop(0.6, 'rgba(255,255,255,0.12)');
+  core.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.55, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/* ================================================================
+   驱动
+   ================================================================ */
+const canvases = {
+  bloom: document.getElementById('c-bloom'),
+  horizon: document.getElementById('c-horizon'),
+  groove: document.getElementById('c-groove'),
+  ring: document.getElementById('c-ring'),
+};
+const drawers = { bloom: drawBloom, horizon: drawHorizon, groove: drawGroove, ring: drawRing };
+
+function fit(canvas) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const rect = canvas.getBoundingClientRect();
+  const W = Math.max(1, Math.round(rect.width * dpr));
+  const H = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+  return { w: W, h: H, dpr };
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = now / 1000;
+  readAudio(dt);
+
+  for (const [name, cvs] of Object.entries(canvases)) {
+    const { w, h } = fit(cvs);
+    const ctx = cvs.getContext('2d');
+    const scale = state.reduceMotion ? 0.15 : 1;   // 尊重"减少动态"
+    drawers[name](ctx, w, h, t * scale);
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---------- 交互 ---------- */
+const playBtn = document.getElementById('play');
+playBtn.addEventListener('click', async () => {
+  if (state.playing) {
+    stopAll();
+    playBtn.textContent = '▶ 播放演示音频';
+    document.getElementById('srcName').textContent = '已停止';
+    return;
+  }
+  startDemo();
+  await state.ctx.resume();
+  playBtn.textContent = '■ 停止';
+  document.getElementById('srcName').textContent = '演示音（合成）';
+});
+
+document.getElementById('file').addEventListener('change', async (e) => {
+  const f = e.target.files?.[0];
+  if (!f) return;
+  await useFile(f);
+  playBtn.textContent = '■ 停止';
+});
+
+// 拖放音频
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', async (e) => {
+  e.preventDefault();
+  const f = [...(e.dataTransfer?.files || [])][0];
+  if (f && f.type.startsWith('audio')) {
+    await useFile(f);
+    playBtn.textContent = '■ 停止';
+  }
+});
+
+// 参数
+const bind = (id, out, apply) => {
+  const el = document.getElementById(id);
+  const o = document.getElementById(out);
+  const upd = () => {
+    const v = Number(el.value);
+    apply(v);
+    o.textContent = id === 'speed' ? v.toFixed(2) + '×' : v.toFixed(2);
+  };
+  el.addEventListener('input', upd);
+  upd();
+};
+bind('speed', 'speedOut', (v) => { state.speed = v; });
+bind('gain', 'gainOut', (v) => { state.gain = v; });
+bind('hue', 'hueOut', (v) => { state.hue = v; });
+
+// 点击放大 / Esc 收起
+let expanded = null;
+document.getElementById('stage').addEventListener('click', (e) => {
+  const panel = e.target.closest('.panel');
+  if (!panel) return;
+  if (expanded === panel) { panel.classList.remove('expanded'); expanded = null; return; }
+  if (expanded) expanded.classList.remove('expanded');
+  panel.classList.add('expanded');
+  expanded = panel;
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && expanded) { expanded.classList.remove('expanded'); expanded = null; }
+});
+
+// 封面：拖入图片 → 取色（会立刻改变 A 的配色）
+document.addEventListener('drop', (e) => {
+  const f = [...(e.dataTransfer?.files || [])][0];
+  if (f && f.type.startsWith('image/')) {
+    const img = new Image();
+    img.onload = () => {
+      bloom.palette = paletteFromImage(img);
+      bloom.blobs = [];
+      document.getElementById('srcName').textContent = '封面已取色';
+    };
+    img.src = URL.createObjectURL(f);
+  }
+});
+</script>
+</body>
+</html>
