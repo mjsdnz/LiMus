@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>Luma → WebGL2 移植预览</title>
+<style>
+  :root {
+    --bg: #0E1016;
+    --panel: #171A22;
+    --text: #E6E9F0;
+    --muted: #8A93A6;
+    --accent: #74BFFF;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 13px/1.6 "Inter", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    display: flex; min-height: 100vh;
+  }
+  /* 舞台：正方形画布（Luma 的交换链本身就是正方形） */
+  .stage {
+    flex: 1; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(60% 60% at 50% 45%, #14171F, #0A0C11 70%);
+  }
+  .frame {
+    position: relative;
+    width: min(78vh, 900px); aspect-ratio: 1 / 1;
+    border-radius: 18px;
+    overflow: hidden;
+    background: #0B0D12;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+  .overlay {
+    position: absolute; left: 14px; bottom: 12px;
+    font-size: 11px; color: rgba(230,233,240,0.45);
+    letter-spacing: 0.04em; pointer-events: none;
+  }
+  .fps {
+    position: absolute; right: 14px; top: 12px;
+    font-size: 11px; color: rgba(230,233,240,0.35);
+    font-variant-numeric: tabular-nums; pointer-events: none;
+  }
+
+  /* 侧栏控制 */
+  aside {
+    width: 330px; flex: none; padding: 22px;
+    background: var(--panel); border-left: 1px solid #232936;
+    display: flex; flex-direction: column; gap: 14px;
+    max-height: 100vh; overflow-y: auto;
+  }
+  h1 { font-size: 15px; font-weight: 600; }
+  h1 span { color: var(--accent); }
+  .sub { font-size: 11px; color: var(--muted); line-height: 1.7; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .btn {
+    flex: 1; height: 34px; border: none; border-radius: 9px; cursor: pointer;
+    background: #212736; color: var(--text); font: inherit; font-size: 12px;
+    transition: background 140ms ease;
+  }
+  .btn:hover { background: #2A3142; }
+  .btn.primary { background: var(--accent); color: #08121C; font-weight: 600; }
+  .btn.primary:hover { background: #8FCBFF; }
+  label.slider { display: block; font-size: 11px; color: var(--muted); }
+  label.slider .head { display: flex; justify-content: space-between; margin-bottom: 4px; }
+  label.slider output { color: var(--text); font-variant-numeric: tabular-nums; }
+  input[type=range] {
+    width: 100%; -webkit-appearance: none; appearance: none; height: 16px; background: transparent;
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 3px; background: #2A3142; }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px; margin-top: -4.5px;
+    border-radius: 50%; background: var(--accent);
+  }
+  .group { border-top: 1px solid #232936; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+  .group h2 { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  .note { font-size: 11px; color: var(--muted); line-height: 1.75; }
+  code { background: #212736; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
+  .err { color: #FF6B6B; font-size: 11px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="frame">
+    <canvas id="gl"></canvas>
+    <div class="overlay">Luma → WebGL2</div>
+    <div class="fps" id="fps">—</div>
+  </div>
+</div>
+
+<aside>
+  <h1>Luma <span>→</span> WebGL2 移植</h1>
+  <p class="sub">
+    把 Luma（C++/D3D11，MIT）的渲染管线与节奏模型直译到 WebGL2：
+    等面积粒子球面采样、闭式阻尼弹簧、行波与鼓点分离、半分辨率拉伸指数辉光。
+  </p>
+
+  <div class="row">
+    <button id="play" class="btn primary">▶ 播放演示音</button>
+    <label class="btn" style="display:grid;place-items:center;cursor:pointer;">
+      载入音频<input id="file" type="file" accept="audio/*" hidden />
+    </label>
+  </div>
+
+  <div class="group">
+    <h2>形态</h2>
+    <label class="slider"><span class="head">粒子密度 <output id="o-density">104</output></span>
+      <input id="density" type="range" min="40" max="160" step="4" value="104" /></label>
+    <label class="slider"><span class="head">内部粒子 <output id="o-interior">0.300</output></span>
+      <input id="interior" type="range" min="0" max="0.6" step="0.005" value="0.30" /></label>
+    <label class="slider"><span class="head">点尺寸 <output id="o-size">1.7</output></span>
+      <input id="size" type="range" min="0.6" max="6" step="0.1" value="1.7" /></label>
+  </div>
+
+  <div class="group">
+    <h2>律动</h2>
+    <label class="slider"><span class="head">灵敏度 <output id="o-sens">1.0</output></span>
+      <input id="sens" type="range" min="0.3" max="2.5" step="0.05" value="1.0" /></label>
+    <label class="slider"><span class="head">行波速度 <output id="o-wave">1.0</output></span>
+      <input id="wave" type="range" min="0.3" max="3" step="0.05" value="1.0" /></label>
+    <label class="slider"><span class="head">弹性自由度 <output id="o-free">0.4</output></span>
+      <input id="free" type="range" min="0" max="1" step="0.02" value="0.4" /></label>
+    <label class="slider"><span class="head">鼓点回弹 <output id="o-bounce">0.7</output></span>
+      <input id="bounce" type="range" min="0" max="1.5" step="0.05" value="0.7" /></label>
+  </div>
+
+  <div class="group">
+    <h2>光</h2>
+    <label class="slider"><span class="head">辉光强度 <output id="o-bloom">1.0</output></span>
+      <input id="bloom" type="range" min="0" max="2.5" step="0.05" value="1.0" /></label>
+    <label class="slider"><span class="head">辉光范围 <output id="o-spread">1.75</output></span>
+      <input id="spread" type="range" min="0.6" max="3.5" step="0.05" value="1.75" /></label>
+    <label class="slider"><span class="head">白热阈值 <output id="o-heat">1.0</output></span>
+      <input id="heat" type="range" min="0" max="3" step="0.05" value="1.0" /></label>
+    <label class="slider"><span class="head">主色</span>
+      <input id="hue" type="range" min="0" max="360" step="1" value="204" /></label>
+  </div>
+
+  <div class="group">
+    <h2>状态</h2>
+    <div class="note" id="status">等待音频…</div>
+    <div class="err" id="err"></div>
+  </div>
+
+  <p class="note">
+    来源：<code>WCRfamfih/Luma</code>（MIT）。移植内容：<code>particles.hlsl</code>（粒子与弹簧）、
+    <code>post.hlsl</code>（extract / scatter / composite）、<code>audio.h</code> 的 Rhythm 模型。
+    未移植：FXAA、mipmap 足迹、Win32 托盘与透明窗（Electron/浏览器不需要）。
+  </p>
+</aside>
+
+<script>
+/* ============================================================================
+   1. 着色器：由 particles.hlsl / post.hlsl 直译（HLSL → GLSL ES 3.0）
+   ============================================================================ */
+const VS_PARTICLES = `#version 300 es
+precision highp float;
+
+uniform vec4 uView;        // w, h, time, energy
+uniform vec4 uTint;        // rgb, opacity
+uniform vec4 uOptions;     // pointSize, motion, glow, mode
+uniform vec4 uGrid;        // cols, rows, sensitivity, waveToLimb
+uniform vec4 uRhythm;      // spring displacement, transient, bass, dominant
+uniform vec4 uInterior;    // density, opacity, streamline, waveForce
+uniform vec4 uWaveSet;     // speed, freedom, innerBounce, AA
+uniform vec4 uRotation;    // true XYZ orientation
+uniform vec4 uAtmos;       // irregularity, bloom, spread, heat
+uniform vec4 uWaves[4];    // age, power
+uniform vec4 uKicks[4];    // age, power
+uniform vec4 uFraming;     // padded size
+
+out vec2 vUV;
+out vec4 vColor;
+out float vIntMask;
+out float vCrease;
+
+const vec2 CORNERS[6] = vec2[6](
+  vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(-1.0, 1.0),
+  vec2(-1.0, 1.0), vec2(1.0, -1.0), vec2(1.0, 1.0)
+);
+
+float hash1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+
+// 四个有限生命周期的子触发波前，从 y=+1.1 行进到 y=-1.1
+vec2 waveAt(float y, float theta, float t) {
+  float displacement = 0.0, crest = 0.0;
+  for (int ki = 0; ki < 4; ki++) {
+    float k = float(ki);              // 局部用 float，避免 int*float 的类型错误
+    float age = uWaves[ki].x, w = uWaves[ki].y * uInterior.w * uGrid.z;
+    float front = 1.12 - age * uWaveSet.x * 1.65;
+    float phase = theta * 2.0 + t * 0.25 + k * 1.71;
+    float curl = (sin(phase) * 0.14 + sin(theta * 5.0 + age * 0.8 + k) * 0.075
+                 + sin(theta * 9.0 - float(k)) * 0.025) * uAtmos.x;
+    curl *= sqrt(clamp(1.0 - y * y, 0.0, 1.0));
+    float width = mix(1.0, 0.5 + 0.9 * pow(0.5 + 0.5 * sin(theta * 4.0 + float(k) * 2.1 + t * 0.16), 2.0),
+                      clamp(uAtmos.x, 0.0, 1.0));
+    float d = (y - front + curl) / width;
+    float branch = (y - front + curl + 0.16 * sin(theta * 6.0 + float(k)) * sqrt(clamp(1.0 - y * y, 0.0, 1.0)))
+                   / max(0.35, width * 0.5);
+    float alive = 1.0 - smoothstep(1.7, 2.2, age * uWaveSet.x);
+    float driven = sin(d * 10.0) * exp(-d * d * 13.0) * w * 0.13 * alive;
+    float localAge = age - max(0.0, (1.12 - y)) / (uWaveSet.x * 1.65);
+    // 波击中粒子后的闭式欠阻尼弹簧：唯一音频输入是"捕获到的冲量"，静音后仍会回弹
+    float omega = 10.5 + sin(theta * 3.0) * 1.5;
+    float gamma = 4.8 - 2.3 * uWaveSet.y;
+    float freeReturn = localAge > 0.0 ? exp(-gamma * localAge) * sin(omega * localAge) * w * 0.22 : 0.0;
+    displacement += mix(driven, freeReturn, uWaveSet.y);
+    crest += (exp(-d * d * 100.0) + exp(-branch * branch * 135.0) * 0.4 * uAtmos.x)
+             * w * alive * smoothstep(0.04, 0.22, age * uWaveSet.x);
+  }
+  return vec2(clamp(displacement, -0.3, 0.3), min(crest, 1.6));
+}
+
+vec3 turn(vec3 p, bool inverse) {
+  float sx = sin(uRotation.x), cx = cos(uRotation.x);
+  float sy = sin(uRotation.y), cy = cos(uRotation.y);
+  float sz = sin(uRotation.z), cz = cos(uRotation.z);
+  if (inverse) {
+    p.xy = vec2(p.x * cz + p.y * sz, -p.x * sz + p.y * cz);
+    p.xz = vec2(p.x * cy - p.z * sy, p.x * sy + p.z * cy);
+    p.yz = vec2(p.y * cx + p.z * sx, -p.y * sx + p.z * cx);
+  } else {
+    p.yz = vec2(p.y * cx - p.z * sx, p.y * sx + p.z * cx);
+    p.xz = vec2(p.x * cy + p.z * sy, -p.x * sy + p.z * cy);
+    p.xy = vec2(p.x * cz - p.y * sz, p.x * sz + p.y * cz);
+  }
+  return p;
+}
+
+// 径向软体：体积在任意旋转下守恒，但允许真实的向内/向外运动
+float bodyRadius(vec3 n, vec2 wave, float t) {
+  float spring = clamp(uRhythm.x * uGrid.z, -0.3, 1.25);
+  float broad = sin(n.x * 3.0 + n.y * 1.8 + t * 0.31) * cos(n.z * 2.8 - n.y * 2.1 - t * 0.27);
+  float detail = sin(n.x * 4.6 - n.y * 2.4 + n.z * 1.6 + t * 0.19) * cos(n.y * 3.4 + n.z * 2.2 - t * 0.23);
+  return clamp((0.785 + 0.044 * broad + 0.012 * detail + wave.x * 0.95 * uGrid.w) * (1.0 + 0.10 * spring),
+               0.62, 0.94);
+}
+
+float bounceAt(float seed) {
+  float displacement = 0.0;
+  float variation = fract(sin(seed * 91.7 + 23.6) * 17341.71);
+  for (int k = 0; k < 4; k++) {
+    float age = uKicks[k].x - variation * 0.055;
+    float power = sqrt(clamp((uKicks[k].y - 0.02) * 2.5, 0.0, 1.0)) * uGrid.z;
+    if (age > 0.0) {
+      float driven = exp(-8.5 * age) * sin(10.9 * age) * 0.34;
+      float freeReturn = exp(-(2.8 + variation * 1.4) * age) * sin((8.4 + variation * 4.2) * age) * 0.34;
+      displacement += mix(driven, freeReturn, uWaveSet.y) * power;
+    }
+  }
+  return clamp(displacement, -0.20, 0.28) * uWaveSet.z;
+}
+
+void main() {
+  vec2 corner = CORNERS[gl_VertexID];
+  // 索引一律用 float：部分 WebGL 实现对 uint 的 / % 支持不佳
+  float instance = float(gl_InstanceID);
+  float total = floor(uGrid.x * uGrid.y + 0.5);
+  float rimCount = floor(total / 3.0 + 0.5);
+
+  float t = uView.z * uOptions.y;
+  float spring = clamp(uRhythm.x * uGrid.z, -0.12, 1.25);
+
+  float theta = 0.0, r = 0.0, alpha = 0.0, pixels = 0.0, crease = 0.0;
+  vec3 pos = vec3(0.0);
+
+  if (instance >= total) {
+    // 折叠处的浓缩材质丝：固定额外预算跟随行波包，静音时不发
+    float perWave = max(1.0, floor(total / 8.0 + 0.5));
+    float id = instance - total;
+    float k = min(3.0, floor(id / perWave));
+    float index = id - k * perWave;
+    float cols = max(16.0, floor(uGrid.x * 2.0 * sqrt(max(uInterior.x, 0.001))));
+    float rows = max(2.0, floor(float(perWave) / cols));
+    float u = mod(index, cols) / cols;
+    float v = floor(index / cols) / max(1.0, rows - 1.0);
+    theta = u * 6.2831853;
+    float age = uWaves[int(k)].x;
+    float power = uWaves[int(k)].y * uInterior.w * uGrid.z;
+    float phase = theta * 2.0 + t * 0.25 + k * 1.71;
+    float curl = (sin(phase) * 0.14 + sin(theta * 5.0 + age * 0.8 + k) * 0.075
+                  + sin(theta * 9.0 - k) * 0.025) * uAtmos.x;
+    float ribbonWidth = 0.018 + 0.022 * pow(0.5 + 0.5 * sin(theta * 4.0 + k * 2.1), 2.0);
+    float front = 1.12 - age * uWaveSet.x * 1.65;
+    float y = front;
+    for (int iteration = 0; iteration < 3; iteration++) {
+      y = front - curl * sqrt(clamp(1.0 - y * y, 0.0, 1.0)) + (v - 0.5) * ribbonWidth;
+    }
+    float cp = sqrt(clamp(1.0 - y * y, 0.0, 1.0));
+    vec3 n = vec3(sin(theta) * cp, clamp(y, -1.0, 1.0), cos(theta) * cp);
+    vec2 wave = waveAt(n.y, theta, t);
+    pos = turn(n * (bodyRadius(n, wave, t) - 0.004), false);
+    float facing = smoothstep(-0.08, 0.35, pos.z);
+    float alive = 1.0 - smoothstep(1.7, 2.2, age * uWaveSet.x);
+    alpha = power * alive * uInterior.y * uInterior.z * uTint.a * facing
+            * (0.38 + 0.32 * sin(v * 3.14159265))
+            * smoothstep(0.05, 0.32, cp) * smoothstep(0.04, 0.22, age * uWaveSet.x);
+    alpha *= 0.12 + 0.88 * smoothstep(-0.35, 0.7,
+              sin(theta * 2.0 + k * 1.7 + age * 0.4) + 0.35 * sin(theta * 5.0 - k));
+    crease = 2.0;
+    pixels = uOptions.x * (1.05 + 0.22 * sin(v * 3.14159265)) * uView.x / 600.0;
+    if (abs(y) >= 0.995 || index >= cols * rows || uInterior.x <= 0.0 || uOptions.w > 0.5) alpha = 0.0;
+  } else if (instance < rimCount) {
+    float cols = uGrid.x * 2.0;
+    float row = floor(instance / cols);
+    float u = (mod(instance, cols) + fract(row * 0.6180339)) / cols;
+    float v = row / ceil(rimCount / cols);
+    theta = u * 6.2831853;
+    vec2 direction = vec2(cos(theta), sin(theta));
+    float limb = 0.0;
+    vec2 rimWave = vec2(0.0);
+    // 采样邻近深度，跟随形变体的实际轮廓
+    for (int j = -1; j <= 1; j++) {
+      float z = float(j) * 0.24;
+      vec3 n = turn(vec3(direction * sqrt(1.0 - z * z), z), true);
+      vec2 wave = waveAt(n.y, atan(n.x, n.z), t);
+      float candidate = bodyRadius(n, wave, t) * sqrt(1.0 - z * z);
+      if (candidate > limb) { limb = candidate; rimWave = wave; }
+    }
+    // 宽大的材质瓣从稳定轮廓向内折叠
+    vec3 cloth = turn(vec3(direction, 0.0), true);
+    float drift = sin(dot(cloth, vec3(2.7, -1.8, 2.3)) + t * 0.23)
+                  + 0.45 * sin(dot(cloth, vec3(-4.2, 3.1, 1.7)) - t * 0.17);
+    float lobe = pow(smoothstep(-0.9, 1.15, drift), 1.6);
+    float width = 0.020 + lobe * (0.145 + 0.020 * (0.5 + 0.5 * sin(dot(cloth, vec3(4.0, 2.0, -3.0)) + t * 0.13)))
+                  + uGrid.w * (rimWave.y * 0.038 + abs(rimWave.x) * 0.22);
+    float fold = sin(theta * 3.0 + t * 0.3 + v * 3.0) * 0.002 * (1.0 - v);
+    r = limb + 0.012 - pow(1.0 - v, 1.35) * width + fold;
+    if (uOptions.w > 0.5) r = limb + (v - 0.5) * 0.025;
+    alpha = (0.40 + 0.60 * pow(v, 0.45) + 0.30 * pow(sin(v * 3.14159265), 2.0)
+             + rimWave.y * 0.35 * uGrid.w) * uTint.a;
+    pixels = uOptions.x * (1.15 + 0.2 * hash1(float(instance)) + rimWave.y * 0.20 * uGrid.w) * uView.x / 600.0;
+    pos = vec3(direction * r, 0.0);
+  } else {
+    float id = instance - rimCount;
+    float count = max(1.0, floor((total - rimCount) * uInterior.x + 0.5));
+    float u = fract(id * 0.61803398875);
+    float v = (id + 0.5) / count;
+    theta = u * 6.2831853;
+    float y = clamp(1.0 - 2.0 * v, -1.0, 1.0);
+    float cp = sqrt(clamp(1.0 - y * y, 0.0, 1.0));
+    vec3 n = vec3(sin(theta) * cp, y, cos(theta) * cp);
+    // 等面积、无极点采样 + 稳定微抖动，再用三维流场推走（不是经纬网格）
+    vec3 jitter = vec3(hash1(id * 3.0 + 1.0), hash1(id * 3.0 + 2.0), hash1(id * 3.0 + 3.0)) - 0.5;
+    n = normalize(n + jitter * 0.025);
+    vec2 wave = waveAt(n.y, atan(n.x, n.z), t);
+    vec3 current = vec3(sin(n.y * 3.2 + n.z * 2.4 + t * 0.22),
+                        sin(n.z * 3.6 - n.x * 2.1 - t * 0.18),
+                        sin(n.x * 3.1 + n.y * 2.7 + t * 0.16));
+    current -= n * dot(n, current);
+    float materialCrest = wave.y + abs(wave.x) * 3.0;
+    n = normalize(n + current * 0.14 * uInterior.z
+                  + (vec3(0.0, 1.0, 0.0) - n * n.y) * wave.x * 1.35 * uInterior.z);
+    wave = waveAt(n.y, atan(n.x, n.z), t);
+    pos = turn(n * (bodyRadius(n, wave, t) - 0.004), false);
+    float facing = smoothstep(-0.10, 0.38, pos.z);
+    float threads = 0.65 + 0.35 * smoothstep(-0.4, 0.8, sin(n.x * 4.0 + n.z * 3.0 + t * 0.15) + 0.35 * cos(n.y * 5.0 - n.x * 2.0));
+    alpha = (0.82 + 0.38 * facing) * threads * uInterior.y * uTint.a;
+    alpha *= mix(0.10, 1.0, facing);
+    crease = materialCrest * uInterior.z * facing * 0.5;
+    pixels = uOptions.x * (0.80 + 0.28 * facing + crease * 0.10) * uView.x / 600.0;
+    // 独立鼓点弹簧：不等行波到达，冲量直接让局部"起飞"
+    float mobility = mix(0.22, 1.0, smoothstep(0.45, 0.85, hash1(id)));
+    float flight = bounceAt(id + 17.0) * mobility * pow(clamp(pos.z / 0.65, 0.0, 1.0), 2.0);
+    pos += turn(vec3(sin(n.x * 5.0 + n.y * 2.0) * 0.38, 1.0, cos(n.z * 4.0) * 0.24), false) * flight;
+    if (uOptions.w > 0.5) {
+      pos = vec3(vec2(cos(u * 6.2831853), sin(u * 6.2831853)) * (0.765 - max(0.0, spring) * v * 0.12), 0.0);
+      alpha *= 0.35; crease = 0.0;
+    }
+    if (id >= count || uInterior.x <= 0.0) alpha = 0.0;
+  }
+
+  float support = pixels + (uWaveSet.w > 0.0 ? 0.75 : 0.0);
+  float canvasSize = uFraming.x > 0.0 ? uFraming.x : uView.x;
+  vec2 ndc = pos.xy * 0.88 * uView.x / canvasSize
+             + (corner * support + vec2(uRotation.w, 0.0)) * 2.0 / canvasSize;
+  gl_Position = vec4(ndc, 0.0, 1.0);
+  vUV = corner * support / max(0.001, pixels);
+  vColor = vec4(uTint.rgb, alpha);
+  vIntMask = instance >= rimCount ? 1.0 : 0.0;
+  vCrease = crease;
+}
+`;
+
+const FS_PARTICLES = `#version 300 es
+precision highp float;
+in vec2 vUV;
+in vec4 vColor;
+in float vIntMask;
+in float vCrease;
+uniform vec4 uOptions;   // pointSize, motion, glow, mode
+uniform vec4 uWaveSet;
+out vec4 outColor;
+
+float particleProfile(vec2 uv) {
+  float d = length(uv);
+  float core = 1.0 - smoothstep(0.13, 0.54, d);
+  float halo = exp(-d * d * 5.0) * uOptions.z * 0.35;
+  return max(abs(uv.x), abs(uv.y)) <= 1.0 ? core + halo : 0.0;
+}
+
+void main() {
+  float coverage = particleProfile(vUV);
+  if (uWaveSet.w > 0.0) {
+    // 像素内四个正交采样积分（抗锯齿），在 HDR 累加之前做
+    vec2 dx = dFdx(vUV) * 0.25, dy = dFdy(vUV) * 0.25;
+    float filtered = (particleProfile(vUV - dx - dy) + particleProfile(vUV + dx - dy)
+                    + particleProfile(vUV - dx + dy) + particleProfile(vUV + dx + dy)) * 0.25;
+    coverage = mix(coverage, filtered, uWaveSet.w);
+  }
+  float alpha = clamp(coverage * vColor.a, 0.0, 1.0);
+  // 三通道分别存：核心能量 / 内部覆盖 / 折痕热量
+  outColor = vec4(alpha * (1.0 - vIntMask) * 3.2,
+                  alpha * vIntMask * 2.1,
+                  alpha * vIntMask * vCrease * 7.0,
+                  0.0);
+}
+`;
+
+const VS_FULL = `#version 300 es
+precision highp float;
+out vec2 vUV;
+void main() {
+  vec2 uv = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  vUV = uv;
+  gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+const FS_EXTRACT = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uSource;
+uniform vec2 uTexel;
+uniform float uInteriorCeiling;
+out vec4 outColor;
+
+vec2 energyDensity(vec2 uv) {
+  vec3 e = texture(uSource, uv).rgb;
+  // 反解材质增益，测的是重叠覆盖度；单个粒子最多贡献 1
+  return vec2(e.x + uInteriorCeiling * (1.0 - exp(-e.y / max(0.01, uInteriorCeiling)))
+              + 1.8 * (1.0 - exp(-e.z / 1.8)), e.x / 3.2 + e.y / 2.1);
+}
+
+void main() {
+  vec2 g = vec2(0.0);
+  for (int y = -1; y <= 1; y += 2) {
+    for (int x = -1; x <= 1; x += 2) {
+      g += energyDensity(vUV + vec2(float(x), float(y)) * uTexel);
+    }
+  }
+  g *= 0.25;
+  float e = max(0.0, g.x - 0.45);
+  outColor = vec4(2.0 * (1.0 - exp(-e / 2.0)), g.y, 0.0, 0.0);
+}
+`;
+
+const FS_SCATTER = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uSource;
+uniform vec2 uAxis;       // (1,0) 或 (0,1)
+uniform vec2 uViewport;
+uniform float uSpread;
+uniform bool uKeepDensity;
+out vec4 outColor;
+
+// 密实的可分离拉伸指数 PSF：exp(-6·|x/R|^1.65)，比高斯肩更紧、尾巴更长
+float scatterAxis(vec2 uv, vec2 axis) {
+  float total = 0.0, weight = 0.0;
+  float stride = 3.0 * uSpread;
+  for (int j = -8; j <= 8; j++) {
+    float w = exp(-6.0 * pow(abs(float(j)) / 8.0, 1.65));
+    total += texture(uSource, uv + axis * float(j) * stride / uViewport).r * w;
+    weight += w;
+  }
+  return total / weight;
+}
+
+void main() {
+  float s = scatterAxis(vUV, uAxis);
+  float d = uKeepDensity ? texture(uSource, vUV).g : 0.0;
+  outColor = vec4(s, d, 0.0, 0.0);
+}
+`;
+
+const FS_COMPOSITE = `#version 300 es
+precision highp float;
+in vec2 vUV;
+uniform sampler2D uSource;
+uniform sampler2D uBloom;
+uniform vec3 uTint;
+uniform float uBloomStrength;
+uniform float uInteriorCeiling;
+uniform float uHeat;
+uniform float uOpacity;
+out vec4 outColor;
+
+void main() {
+  vec3 accum = texture(uSource, vUV).rgb;
+  float centre = uInteriorCeiling * (1.0 - exp(-accum.y / max(0.01, uInteriorCeiling)));
+  float core = accum.x + centre + 1.8 * (1.0 - exp(-accum.z / 1.8));
+  vec2 light = texture(uBloom, vUV).rg;
+  float haze = pow(max(0.0, light.x), 1.25) * uBloomStrength * 2.0;
+  float density = accum.x / 3.2 + accum.y / 2.1;
+  float heat = 1.0 - exp(-max(0.0, density - 1.05) * uHeat * 1.1);
+  float shoulderHeat = 1.0 - exp(-max(0.0, light.y - 1.05) * uHeat * 1.1);
+  vec3 color = mix(uTint, vec3(1.0), heat);
+  // 空气即使强起音也是半透明，合成在粒子核"之后"，不把两者压成一条不透明带
+  float coreAlpha = 1.0 - exp(-core);
+  float haloAlpha = 0.60 * (1.0 - exp(-haze));
+  float a = coreAlpha + haloAlpha * (1.0 - coreAlpha);
+  vec3 rgb = color * coreAlpha + mix(uTint, vec3(1.0), shoulderHeat) * haloAlpha * (1.0 - coreAlpha);
+  outColor = vec4(clamp(rgb, 0.0, 1.0) * uOpacity, clamp(a, 0.0, 1.0) * uOpacity);
+}
+`;
+
+/* ============================================================================
+   2. WebGL 基础设施
+   ============================================================================ */
+const canvas = document.getElementById('gl');
+const errBox = document.getElementById('err');
+const gl = canvas.getContext('webgl2', {
+  antialias: false, alpha: true, premultipliedAlpha: true, depth: false, stencil: false,
+});
+
+function fail(msg) {
+  errBox.textContent = msg;
+  console.error(msg);
+}
+
+if (!gl) {
+  fail('这个环境不支持 WebGL2，无法运行移植版。');
+} else {
+  const extHalf = gl.getExtension('EXT_color_buffer_half_float');
+  const extFloat = gl.getExtension('EXT_color_buffer_float');
+  const halfOK = !!(extHalf || extFloat);
+
+  function compile(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error('着色器编译失败:\n' + gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  function program(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      throw new Error('着色器链接失败:\n' + gl.getProgramInfoLog(p));
+    }
+    return p;
+  }
+
+  let progParticles, progExtract, progScatter, progComposite;
+  try {
+    progParticles = program(VS_PARTICLES, FS_PARTICLES);
+    progExtract = program(VS_FULL, FS_EXTRACT);
+    progScatter = program(VS_FULL, FS_SCATTER);
+    progComposite = program(VS_FULL, FS_COMPOSITE);
+  } catch (e) {
+    fail(e.message);
+  }
+
+  const emptyVAO = gl.createVertexArray();
+
+  /* ---------- 渲染目标（FP16） ---------- */
+  function makeTarget(w, h) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const fmt = halfOK ? gl.RGBA16F : gl.RGBA8;
+    const type = halfOK ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+    gl.texImage2D(gl.TEXTURE_2D, 0, fmt, w, h, 0, gl.RGBA, type, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, fbo, w, h };
+  }
+
+  let energy, bright, blur, bloom;
+  let dim = 0;
+  function resize(size) {
+    if (size === dim) return;
+    dim = size;
+    [energy, bright, blur, bloom].forEach(t => { if (t) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fbo); } });
+    energy = makeTarget(size, size);
+    const half = Math.max(1, size >> 1);
+    bright = makeTarget(half, half);
+    blur = makeTarget(half, half);
+    bloom = makeTarget(half, half);
+  }
+
+  function drawFull(prog, targetW, targetH) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, targetW, targetH);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  /* ============================================================================
+     3. 音频：AnalyserNode → 64 对数频段 → Rhythm（移植自 audio.h）
+     ============================================================================ */
+  class Rhythm {
+    constructor() {
+      this.displacement = 0; this.velocity = 0; this.transient = 0;
+      this.bass = 0; this.dominant = 0; this.cooldown = 0;
+      this.previous = new Float32Array(64);
+      this.waveAge = new Float32Array([10, 10, 10, 10]);
+      this.wavePower = new Float32Array(4);
+      this.kickAge = new Float32Array([10, 10, 10, 10]);
+      this.kickPower = new Float32Array(4);
+      this.waveCooldown = 0;
+    }
+    update(bands, rms, dt, waveSpeed = 1) {
+      const flux = [0, 0, 0], level = [0, 0, 0], count = [0, 0, 0];
+      for (let i = 0; i < 60; i++) {
+        const region = i < 18 ? 0 : i < 44 ? 1 : 2;
+        flux[region] += Math.max(0, bands[i] - this.previous[i]);
+        level[region] += bands[i];
+        count[region]++;
+      }
+      let subFlux = 0, subLevel = 0;
+      for (let i = 0; i < 13; i++) {
+        subFlux += Math.max(0, bands[i] - this.previous[i]);
+        subLevel += bands[i];
+      }
+      subFlux = subFlux / 13 / (0.08 + subLevel / 13 * 0.65);
+
+      for (let i = 0; i < 4; i++) {
+        this.waveAge[i] = Math.min(10, this.waveAge[i] + dt);
+        this.kickAge[i] = Math.min(10, this.kickAge[i] + dt);
+      }
+      this.waveCooldown = Math.max(0, this.waveCooldown - dt);
+
+      let head = 0;
+      for (let i = 1; i < 4; i++) if (this.waveAge[i] > this.waveAge[head]) head = i;
+      if (rms > 0.002 && subFlux > 0.10 && this.waveCooldown <= 0 && this.waveAge[head] >= 2.2 / waveSpeed) {
+        this.waveAge[head] = 0;
+        this.wavePower[head] = Math.min(1, Math.max(0.08, (subFlux - 0.10) * 2.8));
+        this.waveCooldown = 0.16;
+      }
+
+      for (let i = 0; i < 64; i++) this.previous[i] = bands[i];
+
+      let strongest = 0, region = 0;
+      for (let j = 0; j < 3; j++) {
+        level[j] /= Math.max(1, count[j]);
+        flux[j] = flux[j] / Math.max(1, count[j]) / (0.08 + level[j] * 0.65) * (j === 0 ? 1.3 : j === 1 ? 1.0 : 0.7);
+        if (flux[j] > strongest) { strongest = flux[j]; region = j; }
+      }
+      this.bass = level[0];
+      this.cooldown = Math.max(0, this.cooldown - dt);
+      this.transient *= Math.exp(-dt / 0.09);
+      if (rms > 0.002 && strongest > 0.10 && this.cooldown <= 0) {
+        const hit = Math.min(1, Math.max(0, (strongest - 0.10) * 2.4));
+        this.velocity = Math.min(18, this.velocity + hit * 18);
+        this.transient = Math.max(this.transient, hit);
+        this.dominant = region;
+        this.cooldown = 0.085;
+        let slot = 0;
+        for (let i = 1; i < 4; i++) if (this.kickAge[i] > this.kickAge[slot]) slot = i;
+        this.kickAge[slot] = 0;
+        this.kickPower[slot] = hit;
+      }
+      // 弹簧：velocity += (-190*disp - 17*vel)*step
+      const steps = Math.max(1, Math.ceil(dt / 0.004));
+      const step = dt / steps;
+      for (let i = 0; i < steps; i++) {
+        this.velocity += (-190 * this.displacement - 17 * this.velocity) * step;
+        this.displacement += this.velocity * step;
+      }
+    }
+  }
+
+  /* ---------- 音频源 ---------- */
+  const audio = { ctx: null, analyser: null, rhythm: new Rhythm(), bands: new Float32Array(64), rms: 0, playing: false, timer: null };
+
+  function attach(node, ctx) {
+    const an = ctx.createAnalyser();
+    an.fftSize = 2048;
+    an.smoothingTimeConstant = 0.35;
+    node.connect(an);
+    an.connect(ctx.destination);
+    audio.ctx = ctx;
+    audio.analyser = an;
+    audio.playing = true;
+  }
+
+  function startDemo() {
+    const ctx = new AudioContext();
+    const master = ctx.createGain();
+    master.gain.value = 0.5;
+    master.connect(ctx.destination);
+
+    // 一段缓慢的和弦 pad
+    const chord = [110, 164.81, 220, 261.63, 329.63];
+    chord.forEach((f, i) => {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      const g = ctx.createGain();
+      g.gain.value = 0.05 / (i + 1);
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 0.02 + i * 0.013;
+      const lg = ctx.createGain();
+      lg.gain.value = 0.025 / (i + 1);
+      lfo.connect(lg).connect(g.gain);
+      o.connect(g).connect(master);
+      o.start(); lfo.start();
+    });
+
+    // 鼓：低频 kick + 一点噪声 hi-hat，让瞬态检测有东西可抓
+    const kick = () => {
+      if (!audio.playing) return;
+      const t = ctx.currentTime;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(130, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+      g.gain.setValueAtTime(0.55, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.30);
+      o.connect(g).connect(master);
+      o.start(t); o.stop(t + 0.32);
+    };
+    const hat = () => {
+      if (!audio.playing) return;
+      const t = ctx.currentTime;
+      const len = 0.05;
+      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * len), ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 6000;
+      const g = ctx.createGain();
+      g.gain.value = 0.12;
+      src.connect(hp).connect(g).connect(master);
+      src.start(t);
+    };
+    audio.timer = setInterval(() => { kick(); setTimeout(hat, 250); }, 480);
+
+    attach(master, ctx);
+  }
+
+  function stopAudio() {
+    if (audio.timer) clearInterval(audio.timer);
+    audio.timer = null;
+    if (audio.ctx) { try { audio.ctx.close(); } catch {} }
+    audio.ctx = null; audio.analyser = null; audio.playing = false;
+  }
+
+  async function loadFile(file) {
+    stopAudio();
+    const ctx = new AudioContext();
+    const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    attach(src, ctx);
+    src.start();
+    document.getElementById('status').textContent = '音频：' + file.name;
+  }
+
+  /* ---------- 无音频演示源（截图 / 未授权音频时用） ---------- */
+  const demoMode = location.search.includes('demo');
+  let demoT = 0;
+  function readFakeBands(dt) {
+    demoT += dt;
+    const beatPh = demoT % 0.48;
+    const hit = Math.exp(-beatPh * 9);
+    audio.rms = 0.18 + hit * 0.35;
+    for (let i = 0; i < 64; i++) {
+      const f = i / 64;
+      // 低频强、高频弱，带一点慢速起伏，模拟音乐频谱
+      const base = Math.exp(-f * 2.2) * (0.5 + 0.5 * Math.sin(demoT * 0.7 + i * 0.3));
+      audio.bands[i] = Math.min(1, Math.max(0, base * 0.55 + hit * Math.exp(-f * 3.0) * 0.9));
+    }
+  }
+
+  /* ---------- 频段计算（35Hz–18kHz，64 段对数） ---------- */
+  function readBands() {
+    const an = audio.analyser;
+    if (!an) { audio.bands.fill(0); audio.rms = 0; return; }
+    const bins = new Float32Array(an.frequencyBinCount);
+    an.getFloatFrequencyData(bins);       // dBFS
+    const sr = audio.ctx.sampleRate;
+    const n = bins.length;
+    for (let i = 0; i < 64; i++) {
+      const lo = 35 * Math.pow(18000 / 35, i / 64);
+      const hi = 35 * Math.pow(18000 / 35, (i + 1) / 64);
+      const l = Math.max(1, Math.min(n - 1, Math.floor(lo * 2 * n / sr)));
+      const h = Math.max(l + 1, Math.min(n, Math.ceil(hi * 2 * n / sr)));
+      let peak = 0;
+      for (let k = l; k < h; k++) {
+        const amp = Math.pow(10, bins[k] / 20);
+        if (amp > peak) peak = amp;
+      }
+      audio.bands[i] = Math.min(1, Math.max(0, Math.log1p(peak * 35) / 3));
+    }
+    // RMS：用时域
+    const td = new Float32Array(an.fftSize);
+    an.getFloatTimeDomainData(td);
+    let sum = 0;
+    for (let i = 0; i < td.length; i++) sum += td[i] * td[i];
+    audio.rms = Math.sqrt(sum / td.length);
+  }
+
+  /* ============================================================================
+     4. 场景参数
+     ============================================================================ */
+  const params = {
+    density: 104, interior: 0.30, size: 1.7,
+    sens: 1.0, waveSpeed: 1.0, freedom: 0.4, bounce: 0.7,
+    bloom: 1.0, spread: 1.75, heat: 1.0, hue: 204,
+  };
+
+  function hueToRgb(h, s, l) {
+    h = ((h % 360) + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * s;
+    const x = c * (1 - Math.abs((h / 60) % 2 - 1));
+    const m = l - c / 2;
+    let r = 0, g = 0, b = 0;
+    if (h < 60) { r = c; g = x; } else if (h < 120) { r = x; g = c; }
+    else if (h < 180) { g = c; b = x; } else if (h < 240) { g = x; b = c; }
+    else if (h < 300) { r = x; b = c; } else { r = c; b = x; }
+    return [r + m, g + m, b + m];
+  }
+
+  const tmpWaves = new Float32Array(16);
+  const tmpKicks = new Float32Array(16);
+  const tmpBands = new Float32Array(64);
+
+  function setUniform(prog, name, fn) {
+    const loc = gl.getUniformLocation(prog, name);
+    if (loc) fn(loc);
+  }
+
+  /* ============================================================================
+     5. 渲染循环
+     ============================================================================ */
+  let last = performance.now();
+  let fpsAcc = 0, fpsCount = 0, fpsLast = performance.now();
+  const fpsEl = document.getElementById('fps');
+  const startTime = performance.now();
+
+  function render(now) {
+    requestAnimationFrame(render);
+    if (!gl || !progParticles) return;
+
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const t = (now - startTime) / 1000;
+
+    // 画布尺寸（正方形，DPR 限制 2）
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect();
+    const size = Math.max(1, Math.round(rect.width * dpr));
+    if (canvas.width !== size || canvas.height !== size) {
+      canvas.width = size; canvas.height = size;
+    }
+    resize(size);
+
+    // 音频 → 节奏
+    if (demoMode && !audio.playing) readFakeBands(dt); else readBands();
+    audio.rhythm.update(audio.bands, audio.rms, dt, params.waveSpeed);
+
+    const r = audio.rhythm;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, energy.fbo);
+    gl.viewport(0, 0, size, size);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.useProgram(progParticles);
+
+    // 场景 uniform
+    const tint = hueToRgb(params.hue, 0.55, 0.62);
+    setUniform(progParticles, 'uView', l => gl.uniform4f(l, size, size, t, audio.rms));
+    setUniform(progParticles, 'uTint', l => gl.uniform4f(l, tint[0], tint[1], tint[2], 1.0));
+    setUniform(progParticles, 'uOptions', l => gl.uniform4f(l, params.size, 1.0, 1.0, 0.0));
+    setUniform(progParticles, 'uGrid', l => gl.uniform4f(l, params.density, params.density, params.sens, 0.25));
+    setUniform(progParticles, 'uRhythm', l => gl.uniform4f(l, r.displacement, r.transient, r.bass, r.dominant));
+    setUniform(progParticles, 'uInterior', l => gl.uniform4f(l, params.interior, 0.30, 0.90, 0.5 * params.sens));
+    setUniform(progParticles, 'uWaveSet', l => gl.uniform4f(l, params.waveSpeed, params.freedom, params.bounce, 0.75));
+    setUniform(progParticles, 'uRotation', l => gl.uniform4f(l, 0.42 + Math.sin(t * 0.11) * 0.18, t * 0.16, 0.2, 0));
+    setUniform(progParticles, 'uAtmos', l => gl.uniform4f(l, 1.0, params.bloom, params.spread, params.heat));
+    setUniform(progParticles, 'uFraming', l => gl.uniform4f(l, 0, 0, 0, 0));
+
+    for (let i = 0; i < 4; i++) {
+      tmpWaves[i * 4] = r.waveAge[i];
+      tmpWaves[i * 4 + 1] = r.wavePower[i];
+      tmpKicks[i * 4] = r.kickAge[i];
+      tmpKicks[i * 4 + 1] = r.kickPower[i];
+    }
+    setUniform(progParticles, 'uWaves', l => gl.uniform4fv(l, tmpWaves));
+    setUniform(progParticles, 'uKicks', l => gl.uniform4fv(l, tmpKicks));
+    for (let i = 0; i < 16; i++) {
+      tmpBands[i * 4] = audio.bands[i * 4] || 0;
+    }
+    setUniform(progParticles, 'uBands', l => gl.uniform4fv(l, audio.bands));
+
+    const gridCount = Math.floor(params.density * params.density);
+    const instances = gridCount + Math.floor(gridCount / 3);
+    gl.bindVertexArray(emptyVAO);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, instances);
+
+    // ---- Extract（半分辨率）----
+    const half = Math.max(1, size >> 1);
+    gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bright.fbo);
+    gl.viewport(0, 0, half, half);
+    gl.useProgram(progExtract);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, energy.tex);
+    setUniform(progExtract, 'uSource', l => gl.uniform1i(l, 0));
+    setUniform(progExtract, 'uTexel', l => gl.uniform2f(l, 1 / size, 1 / size));
+    setUniform(progExtract, 'uInteriorCeiling', l => gl.uniform1f(l, 1.6));
+    gl.bindVertexArray(emptyVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // ---- Scatter 横 / 纵（17-tap 拉伸指数，可分离）----
+    gl.bindFramebuffer(gl.FRAMEBUFFER, blur.fbo);
+    gl.viewport(0, 0, half, half);
+    gl.useProgram(progScatter);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, bright.tex);
+    setUniform(progScatter, 'uSource', l => gl.uniform1i(l, 0));
+    setUniform(progScatter, 'uAxis', l => gl.uniform2f(l, 1, 0));
+    setUniform(progScatter, 'uViewport', l => gl.uniform2f(l, half, half));
+    setUniform(progScatter, 'uSpread', l => gl.uniform1f(l, params.spread));
+    setUniform(progScatter, 'uKeepDensity', l => gl.uniform1i(l, 0));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, bloom.fbo);
+    gl.viewport(0, 0, half, half);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, blur.tex);
+    setUniform(progScatter, 'uAxis', l => gl.uniform2f(l, 0, 1));
+    setUniform(progScatter, 'uKeepDensity', l => gl.uniform1i(l, 1));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // ---- Composite 到屏幕 ----
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, size, size);
+    gl.clearColor(0.043, 0.051, 0.071, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(progComposite);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, energy.tex);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bloom.tex);
+    setUniform(progComposite, 'uSource', l => gl.uniform1i(l, 0));
+    setUniform(progComposite, 'uBloom', l => gl.uniform1i(l, 1));
+    setUniform(progComposite, 'uTint', l => gl.uniform3f(l, tint[0], tint[1], tint[2]));
+    setUniform(progComposite, 'uBloomStrength', l => gl.uniform1f(l, params.bloom));
+    setUniform(progComposite, 'uInteriorCeiling', l => gl.uniform1f(l, 1.6));
+    setUniform(progComposite, 'uHeat', l => gl.uniform1f(l, params.heat));
+    setUniform(progComposite, 'uOpacity', l => gl.uniform1f(l, 1.0));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // FPS
+    fpsAcc += dt; fpsCount++;
+    if (now - fpsLast > 500) {
+      fpsEl.textContent = (fpsCount / fpsAcc).toFixed(0) + ' fps';
+      fpsAcc = 0; fpsCount = 0; fpsLast = now;
+    }
+
+    // 状态
+    if (audio.playing && audio.ctx) {
+      document.getElementById('status').textContent =
+        `在放音 · rms ${audio.rms.toFixed(3)} · 主频区 ${['低', '中', '高'][r.dominant] || '-'} · 瞬态 ${r.transient.toFixed(2)}`;
+    }
+  }
+
+  requestAnimationFrame(render);
+
+  /* ============================================================================
+     6. 交互
+     ============================================================================ */
+  const playBtn = document.getElementById('play');
+  playBtn.addEventListener('click', async () => {
+    if (audio.playing) {
+      stopAudio();
+      playBtn.textContent = '▶ 播放演示音';
+      document.getElementById('status').textContent = '已停止';
+      return;
+    }
+    startDemo();
+    await audio.ctx.resume();
+    playBtn.textContent = '■ 停止';
+  });
+
+  document.getElementById('file').addEventListener('change', async (e) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    await loadFile(f);
+    playBtn.textContent = '■ 停止';
+  });
+
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', async (e) => {
+    e.preventDefault();
+    const f = [...(e.dataTransfer?.files || [])][0];
+    if (f && f.type.startsWith('audio')) {
+      await loadFile(f);
+      playBtn.textContent = '■ 停止';
+    }
+  });
+
+  const bind = (id, key, outId, fmt = (v) => v.toFixed(2)) => {
+    const el = document.getElementById(id);
+    const out = document.getElementById(outId);
+    const upd = () => {
+      const v = Number(el.value);
+      params[key] = v;
+      if (out) out.textContent = fmt(v);
+    };
+    el.addEventListener('input', upd);
+    upd();
+  };
+  bind('density', 'density', 'o-density', v => v.toFixed(0));
+  bind('interior', 'interior', 'o-interior', v => v.toFixed(3));
+  bind('size', 'size', 'o-size', v => v.toFixed(1));
+  bind('sens', 'sens', 'o-sens', v => v.toFixed(2));
+  bind('wave', 'waveSpeed', 'o-wave', v => v.toFixed(2));
+  bind('free', 'freedom', 'o-free', v => v.toFixed(2));
+  bind('bounce', 'bounce', 'o-bounce', v => v.toFixed(2));
+  bind('bloom', 'bloom', 'o-bloom', v => v.toFixed(2));
+  bind('spread', 'spread', 'o-spread', v => v.toFixed(2));
+  bind('heat', 'heat', 'o-heat', v => v.toFixed(2));
+  bind('hue', 'hue', null, v => v.toFixed(0));
+}
+</script>
+</body>
+</html>

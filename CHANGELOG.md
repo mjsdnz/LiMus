@@ -1015,3 +1015,30 @@ Butterchurn 需要自己的 WebGL canvas 与 AudioNode，不能直接画在我�
 - **D 粒子环**：弹簧惯性 + 等面积粒子 + 拉伸指数辉光（按 Luma 模型实现）
 
 交互：演示音频（合成 pad + kick）/ 拖入 mp3 / 拖入封面图取色；速度、强度、色量三个滑杆实时作用于四个方案；点任一块放大，Esc 收起。
+
+## v0.20.0 (2026-11-24) — 把 Luma 移植成 WebGL2：`preview/luma-port.html`
+
+用户给了 [WCRfamfih/Luma](https://github.com/WCRfamfih/Luma)（C++17/D3D11，MIT），要求"转化一下"。
+原生 C++ 不能嵌进 Electron，所以逐行移植了它的**渲染管线 + 节奏模型**到 WebGL2。
+
+### 移植内容（对照源码）
+| Luma 源文件 | 移植结果 |
+|---|---|
+| `particles.hlsl`（191 行） | `VS_PARTICLES` + `FS_PARTICLES`：球面等面积采样、`bodyRadius` 软体、`waveAt` 闭式欠阻尼弹簧、`bounceAt` 独立鼓点弹簧、rim 向内折叠的材质带、波前流线、4 采样抗锯齿 |
+| `post.hlsl`（103 行） | `FS_EXTRACT`（能量/密度双通道）+ `FS_SCATTER`（17-tap 可分离 `exp(-6·\|x/R\|^1.65)`）+ `FS_COMPOSITE`（核心 + 空气分离合成、白热阈值） |
+| `audio.h` 的 `Rhythm`（90 行里的核心类） | JS 版 `Rhythm`：64 对数频段、三区 flux 加权、瞬态检测与 cooldown、弹簧积分 `v += (-190·x − 17·v)·dt`、行波与鼓点各自 4 槽位独立历史 |
+| `graphics.h` 的管线 | FP16 能量面 → 半分辨率 extract → 横/竖 scatter → composite |
+| `breath.h` | 暂未用到（LYuma 用于辉光呼吸，当前 bloom 由 rms 驱动） |
+
+未移植：FXAA、mipmap 足迹采样（用 LOD0 替代）、Win32 托盘/透明窗/HTTP 设置服务（浏览器与 Electron 不需要）。
+
+### 移植中踩的坑
+1. **WebGL 对 `uint` 的除法/取模支持不稳**：把实例索引用到的 `uint` 全部换 `float`（`mod`/`floor`）
+2. **替换误伤**：把 `float(k)` 改成 `k` 的批量替换同时命中了 `waveAt` 内部，那里 `k` 是 `int` → 编译报 `int * float`；改为 `float k = float(ki)`
+3. **HLSL 残留**：`float2 energyDensity` 忘记改 `vec2`
+4. **浏览器自动播放策略**：加 `?demo` 参数用合成频谱驱动，无需手势即可预览动画
+
+### 参数
+粒子密度 / 内部粒子 / 点尺寸 / 灵敏度 / 行波速度 / 弹性自由度 / 鼓点回弹 / 辉光强度 / 辉光范围 / 白热阈值 / 主色，全部实时生效。
+
+打开：`preview/luma-port.html`（含 `?demo` 可无音频预览）
