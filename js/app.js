@@ -245,6 +245,8 @@ function switchView(name) {
     b.classList.toggle('active', b.dataset.view === name);
     if (b.dataset.view === name) navIdx = NAV_VIEWS.indexOf(name);
   });
+  // 鼠标切换视图后同步键盘光标位置
+  paintFocus();
   const t = $('content-title');
   if (t) t.textContent = VIEW_TITLES[name] || '内容';
   // 滚动容器是 #content 内的 .pane-body
@@ -1912,18 +1914,39 @@ $('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') do
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
 // ---------------------------------------------------------------------------
-// 键盘焦点树：先选大区（TAB），再在区内做小操作（↑↓ / ←→ / ENTER）
+// 键盘操作树 v2
 //
-//   nav      导航：↑↓ 选视图，ENTER 切换
-//   content  列表：↑↓ 选行，ENTER 播放/打开，← 返回上级
-//   now      播放：←→ 上/下一首，ENTER 播放暂停，↑↓ 音量
-//   queue    队列：ENTER 打开抽屉
-//   全局     / 聚焦搜索   SPACE 播放暂停   ESC 收起
+//  应用
+//  ├─ 区域层（有空间位置，用 Alt+方向 按邻接表移动，不是轮转遍历）
+//  │    [导航] [内容] [播放]
+//  │           [频谱] [队列]
+//  └─ 元素层（只在当前区域内，区域内天然有一个光标）
+//
+//  区域层移动：Alt+←/→/↑/↓
+//  元素层移动：↑↓ 纵向列表 / ←→ 横向控件
+//  激活下钻　：ENTER
+//  退回上层　：ESC（区域内 → 区域层；区域层 ESC → 收起浮层）
 // ---------------------------------------------------------------------------
 const PANE_ORDER = ['nav', 'content', 'now', 'queue'];
 const PANE_SEL = { nav: '#rail', content: '#content', now: '#now-pane', queue: '#queue-pane' };
 const NAV_VIEWS = ['search', 'favs', 'playlist', 'settings'];
-const PANE_NAMES = { nav: '导航', content: '内容', now: '正在播放', queue: '队列' };
+const PANE_NAMES = { nav: '导航', content: '内容', now: '播放', queue: '队列' };
+
+// 区域的空间邻接：移动是"朝某个方向去"，不是"轮到下一个"
+const PANE_NEIGHBORS = {
+  nav:     { left: null,      right: 'content', up: null,       down: null },
+  content: { left: 'nav',     right: 'now',     up: null,       down: 'queue' },
+  now:     { left: 'content', right: null,      up: null,       down: 'queue' },
+  queue:   { left: 'content', right: 'now',     up: 'content',  down: null },
+};
+
+// 每个区在元素层的可用键（状态栏做上下文提示）
+const PANE_HINTS = {
+  nav:     '↑↓ 视图   ENTER 进入',
+  content: '↑↓ 选行   ENTER 播放   ← 回导航   ESC 升层',
+  now:     '←→ 切歌   ENTER 播放暂停   ↑↓ 音量   ESC 升层',
+  queue:   'ENTER 打开队列   ← 回播放   ESC 升层',
+};
 
 let paneIdx = 0;
 let navIdx = 0;
@@ -1939,15 +1962,21 @@ function paintFocus() {
   Object.entries(PANE_SEL).forEach(([k, sel]) => {
     document.querySelector(sel)?.classList.toggle('focused', k === name);
   });
-  // 导航内部的键盘光标
+  // 导航没有第二个光标：键盘移动直接改 .active，避免两个标记打架
   document.querySelectorAll('.rail-btn').forEach((b, i) => {
-    b.classList.toggle('kb-sel', name === 'nav' && i === navIdx);
+    b.classList.toggle('active', name === 'nav' && i === navIdx);
   });
-  // 列表行光标
+  // 列表光标只在内容区拥有焦点时出现
   currentRows().forEach((r, i) => {
     r.classList.toggle('kb-sel', name === 'content' && i === rowIdx);
   });
-  setStatusBar(`${PANE_NAMES[name]} · 焦点`);
+  updateStatusBar(name);
+}
+
+function updateStatusBar(name) {
+  // 左块：当前区域的可用键（键盘上下文）
+  const el = $('sb-pane');
+  if (el) el.textContent = `${PANE_NAMES[name]} · ${PANE_HINTS[name]}`;
 }
 
 function focusPane(name) {
@@ -1960,6 +1989,12 @@ function resetListCursor() {
   paintFocus();
 }
 
+function neighbor(dir) {
+  const cur = PANE_ORDER[paneIdx];
+  const next = PANE_NEIGHBORS[cur]?.[dir];
+  if (next) focusPane(next);
+}
+
 document.addEventListener('keydown', (e) => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   if (typing) {
@@ -1967,56 +2002,57 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // ---- 全局 ----
-  if (e.key === 'Tab') {
+  const pane = PANE_ORDER[paneIdx];
+
+  // ---- 区域层：Alt + 方向（按空间邻接移动）----
+  if (e.altKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
-    paneIdx = (paneIdx + (e.shiftKey ? -1 : 1) + PANE_ORDER.length) % PANE_ORDER.length;
-    paintFocus();
+    neighbor({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key]);
     return;
   }
+
+  // ---- 全局 ----
   if (e.key === '/') { e.preventDefault(); $('search-input').focus(); return; }
   if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); return; }
   if (e.key === 'Escape') {
+    // 逐层收起：先关浮层，再把焦点退回上级
     if (document.querySelector('#now-layer.open')) { closeNow(); return; }
     if (document.querySelector('.viz-full.open')) { closeViz(); return; }
     if (document.querySelector('#queue-drawer.open')) { toggleQueueDrawer(false); return; }
-    focusPane('nav');
+    if (pane !== 'nav') { focusPane('nav'); return; }
     return;
   }
 
-  const pane = PANE_ORDER[paneIdx];
   const rows = currentRows();
 
-  // ---- 导航 ----
+  // ---- 元素层：导航 ----
   if (pane === 'nav') {
     if (e.key === 'ArrowDown') { e.preventDefault(); navIdx = Math.min(NAV_VIEWS.length - 1, navIdx + 1); paintFocus(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); navIdx = Math.max(0, navIdx - 1); paintFocus(); }
     else if (e.key === 'Enter') {
       e.preventDefault();
-      goView(NAV_VIEWS[navIdx]);
+      goView(NAV_VIEWS[navIdx]);      // 切换视图并下钻
       resetListCursor();
       focusPane('content');
     }
     return;
   }
 
-  // ---- 内容列表 ----
+  // ---- 元素层：内容列表 ----
   if (pane === 'content') {
     if (e.key === 'ArrowDown') { e.preventDefault(); rowIdx = Math.min(rows.length - 1, rowIdx + 1); paintFocus(); scrollToRow(rows[rowIdx]); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); rowIdx = Math.max(0, rowIdx - 1); paintFocus(); scrollToRow(rows[rowIdx]); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('nav'); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('nav'); }   // 退回导航（上级）
     else if (e.key === 'Enter') {
       e.preventDefault();
       const row = rows[rowIdx];
       if (!row) return;
-      const playBtn = row.querySelector('.row-play');
-      if (playBtn) playBtn.click();
-      else row.click();
+      (row.querySelector('.row-play') || row).click();
     }
     return;
   }
 
-  // ---- 正在播放 ----
+  // ---- 元素层：播放 ----
   if (pane === 'now') {
     if (e.key === 'ArrowLeft') { e.preventDefault(); $('btn-prev').click(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); $('btn-next').click(); }
@@ -2032,10 +2068,10 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // ---- 队列 ----
+  // ---- 元素层：队列 ----
   if (pane === 'queue') {
     if (e.key === 'Enter') { e.preventDefault(); toggleQueueDrawer(true); }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('now'); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('content'); }
     return;
   }
 });

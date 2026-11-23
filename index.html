@@ -87,9 +87,10 @@
             <button class="rail-btn" data-view="settings"><span class="n">04</span><span class="label">设置</span></button>
           </div>
           <div class="rail-foot">
-            <div class="hlp">TAB 切面板</div>
-            <div class="hlp">↑↓ 选择</div>
-            <div class="hlp">ENTER 打开</div>
+            <div class="hlp">ALT+方向 切区</div>
+            <div class="hlp">↑↓ 区内移动</div>
+            <div class="hlp">ENTER 进入</div>
+            <div class="hlp">ESC 返回</div>
           </div>
         </nav>
 
@@ -227,14 +228,15 @@
 
     <!-- ======================= 状态栏 ======================= -->
     <div class="bar bar-bot" id="statusbar">
+      <span class="key">ALT+方向</span><span>切区</span>
+      <span class="key">&uarr;&darr;</span><span>区内移动</span>
+      <span class="key">ENTER</span><span>进入</span>
+      <span class="key">ESC</span><span>返回</span>
       <span class="key">SPACE</span><span>播放/暂停</span>
-      <span class="key">&larr;&rarr;</span><span>快进退</span>
-      <span class="key">&uarr;&darr;</span><span>音量</span>
       <span class="key">/</span><span>搜索</span>
-      <span class="key">TAB</span><span>切面板</span>
-      <span class="key">C</span><span>换配色</span>
-      <span class="key">ESC</span><span>收起</span>
       <span class="spacer"></span>
+      <span class="sb-pane" id="sb-pane"></span>
+      <span class="sb-sep">|</span>
       <span class="sb-right" id="sb-status">就绪</span>
     </div>
   </div>

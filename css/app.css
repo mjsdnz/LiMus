@@ -275,14 +275,13 @@ img { display: block; }
 #now-pane.focused > .title { color: var(--accent); }
 
 /* 键盘焦点：区域内用 1px 内描边标记光标（不引入光晕/阴影） */
-.rail-btn.kb-sel,
+/* 列表光标（导航不描边：它用 .active 反色本身当光标，避免两个标记打架） */
 .result-row.kb-sel,
 .song-row.kb-sel {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
+  background: var(--bg-2);
 }
-.rail-btn.kb-sel { color: var(--fg); background: var(--bg-2); }
-.result-row.kb-sel, .song-row.kb-sel { background: var(--bg-2); }
 .result-row.kb-sel.playing, .song-row.kb-sel.playing { background: var(--fg); }
 
 .pane-body {
