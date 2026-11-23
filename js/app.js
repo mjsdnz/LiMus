@@ -1001,6 +1001,7 @@ function ensureVisualizer() {
       analyser.getFloatTimeDomainData(tbuf);
       return tbuf;
     },
+    getAnalyserNode() { return analyser; },
     getStereoData() {
       try {
         if (!stereoRef) stereoRef = source.getStereoAnalysers();
@@ -1065,6 +1066,7 @@ const VIZ_STYLES = [
   { id: 'mirror', label: '镜像柱' },
   { id: 'oscilloscope', label: '示波器' },
   { id: 'lissajous', label: '矢量示波器' },
+  { id: 'milkdrop', label: 'Milkdrop' },
 ];
 
 function currentVizStyle() {
@@ -1113,6 +1115,7 @@ const PLUGIN_PARAMS = {
   circular: { 'circular.radius': ['半径占比', 0.15, 0.48, 0.01], 'circular.dot': ['点大小', 0.3, 3, 0.05] },
   mirror: { 'mirror.width': ['柱宽占比', 0.2, 0.95, 0.01], 'mirror.amp': ['高度占比', 0.1, 0.48, 0.01] },
   oscilloscope: { 'osc.amp': ['振幅', 0.05, 0.5, 0.01], 'osc.gain': ['增益上限', 1, 400, 1], 'osc.line': ['线宽', 0.5, 10, 0.1] },
+  milkdrop: { 'md.texture': ['纹理比例', 0.5, 1, 0.05], 'md.blend': ['预设过渡', 0, 10, 0.5] },
   lissajous: { 'lj.radius': ['半径占比', 0.1, 0.5, 0.01], 'lj.gain': ['增益上限', 1, 400, 1], 'lj.window': ['采样窗口', 64, 1024, 32] },
 };
 // 算法 / 动态 对应的参数组
@@ -1193,6 +1196,7 @@ function renderVizLab() {
   mark('#lab-envelope', envelope);
   mark('#lab-style', currentVizStyle());
   renderParamColumn();
+  refreshPresetName();
 }
 
 function toggleVizLab(force) {
@@ -1205,6 +1209,25 @@ function toggleVizLab(force) {
 
 $('viz-lab-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizLab(); });
 $('viz-lab-close')?.addEventListener('click', () => toggleVizLab(false));
+
+// Milkdrop 换预设（预设库有上千个，逐个看）
+function refreshPresetName() {
+  const el = $('lab-preset-name');
+  const plug = state.visualizer?.plugin;
+  if (!el) return;
+  const name = plug && typeof plug.getPresetName === 'function' ? plug.getPresetName() : '—';
+  el.textContent = name === '—' ? '' : '当前：' + name;
+}
+$('lab-next-preset')?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  const plug = state.visualizer?.plugin;
+  if (!plug || typeof plug.nextPreset !== 'function') {
+    toast('先切到 Milkdrop 图形');
+    return;
+  }
+  plug.nextPreset(2.5);
+  refreshPresetName();
+});
 
 // 参数输入：即时生效
 $('lab-params')?.addEventListener('change', (e) => {

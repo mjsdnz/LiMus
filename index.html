@@ -2,9 +2,12 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
   <title>LiMus</title>
   <link rel="stylesheet" href="css/app.css" />
+  <!-- Milkdrop 可视化（MIT，WebGL） -->
+  <script defer src="node_modules/butterchurn/lib/butterchurn.min.js"></script>
+  <script defer src="node_modules/butterchurn-presets/lib/butterchurnPresets.min.js"></script>
 </head>
 <body>
   <!-- ===== 图标集：统一 1.75 线性描边 ===== -->
@@ -323,6 +326,7 @@
             <button class="lab-opt" data-v="mirror"><b>镜像柱</b></button>
             <button class="lab-opt" data-v="oscilloscope"><b>示波器</b></button>
             <button class="lab-opt" data-v="lissajous"><b>矢量示波器</b></button>
+            <button class="lab-opt" data-v="milkdrop"><b>Milkdrop</b></button>
           </div>
         </div>
 
@@ -332,6 +336,10 @@
         </div>
       </div>
 
+      <div class="lab-foot">
+        <button id="lab-next-preset" class="lab-btn">下一个 Milkdrop 预设</button>
+        <span id="lab-preset-name" class="lab-preset"></span>
+      </div>
       <p class="lab-hint">参数可直接输入数值，逐次微调即时生效。</p>
     </aside>
 

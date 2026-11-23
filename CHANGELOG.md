@@ -942,3 +942,36 @@
 ### 回归（7 个插件 × 每个参数的 min 与 max）
 全部无归零、无异常；极端组合截图确认仍可见：
 `bars(width .95 + pad .15)`、`surface(amp .6 + gap .45)`、`lissajous(gain 1)`
+
+## v0.18.0 (2026-11-24) — 接入开源方案 Butterchurn（Milkdrop）
+
+用户觉得自研的都不好看，改用网上成熟的开源可视化。
+
+### 选型
+**Butterchurn**（https://github.com/jberg/butterchurn，**MIT**）——
+Winamp Milkdrop 的 WebGL 实现，是最有名的开源音乐可视化项目。
+- 1000+ 社区预设（内置包 100 个），每帧由 GPU 着色器渲染
+- 因此**不需要我调算法**：音频直接喂给它的着色器引擎
+
+对比过的其它方案：
+| 方案 | 许可 | 结论 |
+|---|---|---|
+| audioMotion-analyzer | **AGPL-3.0** | 效果好但 AGPL 对分发有传染性，未采用 |
+| wavesurfer.js | BSD-3 | 只画波形，不是频谱可视化 |
+| three.js 自写 shader | MIT | 要自己写效果，工作量等于重做 |
+
+### 集成方式
+Butterchurn 需要自己的 WebGL canvas 与 AudioNode，不能直接画在我们的 2D 画布上：
+- 插件内部建一块**离屏 WebGL canvas**，每帧 `engine.render()` 后 `drawImage` 拷到主画布
+- 音频用 visualizer 暴露的 `AnalyserNode`（只读旁路，不影响播放）
+- 尺寸变化时 `setRendererSize` 重建
+
+### 踩到的三个坑
+1. **UMD 导出在 `.default` 上**：`window.butterchurn.default.createVisualizer`、
+   `window.butterchurnPresets.default.getPresets`
+2. **CSP 需要 `unsafe-eval`**：Milkdrop 预设是字符串表达式，引擎内部用 `new Function`
+   编译。已在 CSP 放开 `script-src 'self' 'unsafe-eval'`（应用只加载本地文件）
+3. **软件渲染性能**：`--disable-gpu` + SwiftShader 下实测 **30fps**，可接受
+
+### UI
+调试台底部新增「下一个 Milkdrop 预设」按钮 + 当前预设名显示（每次切换带 2.5s 过渡）。

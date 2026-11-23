@@ -27,6 +27,7 @@ import circularPlugin from './viz-plugins/circular.js';
 import mirrorPlugin from './viz-plugins/mirror.js';
 import oscilloscopePlugin from './viz-plugins/oscilloscope.js';
 import lissajousPlugin from './viz-plugins/lissajous.js';
+import milkdropPlugin from './viz-plugins/milkdrop.js';
 
 // 内置插件注册表（热重载时动态 import 覆盖）
 const BUILTIN_PLUGINS = {
@@ -37,6 +38,7 @@ const BUILTIN_PLUGINS = {
   mirror: mirrorPlugin,
   oscilloscope: oscilloscopePlugin,
   lissajous: lissajousPlugin,
+  milkdrop: milkdropPlugin,
 };
 
 /**
@@ -486,6 +488,9 @@ export class Visualizer {
       stereo,
       peaks: this._peaks,
       params: this.params,
+      analyserNode: this.audioEngine && this.audioEngine.getAnalyserNode
+        ? this.audioEngine.getAnalyserNode() : null,
+      audioContext: (this.audioEngine && this.audioEngine.audioContext) || null,
     }, {
       smoothValues: this.smoothValues,
       lerp: (a, b, t) => this._lerp(a, b, t),
