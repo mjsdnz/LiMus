@@ -123,6 +123,7 @@ function switchView(name) {
 // 播放视图（沉浸层）：从播放坞升起，Esc / 收起按钮关闭
 // ---------------------------------------------------------------------------
 function openNow() {
+  document.dispatchEvent(new CustomEvent('limus:now-opened'));
   const layer = $('now-layer');
   if (!layer) return;
   const cur = state.queue[state.index];
@@ -1059,28 +1060,54 @@ document.addEventListener('keydown', (e) => {
 (() => {
   const layer = $('now-layer');
   if (!layer) return;
-  // 统一在 window 层判定：最大化时鼠标贴屏幕边不会触发 layer 的 mouseleave 抖动
+  // 迟滞状态机：显示后有最短驻留；隐藏需同时满足
+  //   ① 指针在热区外 ② 不在顶栏/菜单上 ③ 停留超时
+  // 三个条件缺一不可 —— 单一事件永远不会引起抖动
+  let visible = false;
+  let shownAt = 0;
+  let lastTopAt = 0;      // 最后一次出现在热区/顶栏上的时间
   let hideTimer = null;
-  const show = () => { clearTimeout(hideTimer); hideTimer = null; layer.classList.add('peek'); };
+
+  const setPeek = (on) => {
+    if (visible === on) return;          // 状态没变就不碰 class（杜绝无谓翻转）
+    visible = on;
+    if (on) shownAt = performance.now();
+    layer.classList.toggle('peek', on);
+  };
+  const show = () => {
+    lastTopAt = performance.now();
+    clearTimeout(hideTimer); hideTimer = null;
+    setPeek(true);
+  };
+  const considerHide = () => {
+    if (!visible) return;
+    if (performance.now() - shownAt < 1200) return;            // 最短驻留 1.2s
+    if (performance.now() - lastTopAt < 400) return;           // 热区活动刚停止，等一等
+    clearTimeout(hideTimer); hideTimer = null;
+    setPeek(false);
+  };
   const scheduleHide = () => {
     if (hideTimer) return;
-    hideTimer = setTimeout(() => { hideTimer = null; layer.classList.remove('peek'); }, 160);
+    hideTimer = setTimeout(() => { hideTimer = null; considerHide(); }, 300);
   };
   const hoveringTopbar = (e) => !!(e.target.closest && (e.target.closest('#np-topbar') || e.target.closest('.np-viz-menu')));
+
   window.addEventListener('mousemove', (e) => {
     if (!isNowOpen()) return;
-    // 悬停在顶栏或它弹出的菜单上 → 无论如何保持显示
-    // （菜单会延伸到 y>130 的区域，按纯坐标判定会把顶栏连同菜单一起藏掉）
     if (hoveringTopbar(e) || e.clientY <= 72) { show(); return; }
-    const menu = $('np-viz-menu');
-    if (menu && !menu.hidden) return;                       // 菜单开着就不收
-    if (e.clientY > 140) scheduleHide();
+    if (e.clientY <= 140) { lastTopAt = performance.now(); return; }  // 过渡带：刷新活动时间
+    scheduleHide();                                                    // 远端：安排隐藏（会再校验条件）
   }, { passive: true });
+
   document.addEventListener('mouseleave', () => {
     const menu = $('np-viz-menu');
     if (menu && !menu.hidden) return;
+    lastTopAt = 0;               // 离开窗口：跳过最短驻留，立即允许隐藏
     scheduleHide();
   });
+
+  // 打开沉浸层 / 关闭可视化时重置
+  document.addEventListener('limus:now-opened', () => { visible = false; shownAt = 0; });
 })();
 
 $('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());
