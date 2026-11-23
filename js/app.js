@@ -709,6 +709,7 @@ async function searchPlatform(kw) {
   state.song = null;
   state.keyword = kw;
   renderPlatformResults();
+  resetListCursor();
 }
 
 async function searchBiliDirect(kw) {
@@ -722,6 +723,7 @@ async function searchBiliDirect(kw) {
   // 音乐相关性重排 + 过滤（"仅音乐"开关；过滤后不足 3 条自动放回全部）
   state.results = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
   renderSearchResults();
+  resetListCursor();        // 必须在 DOM 渲染之后，否则列表还没有行可选
 }
 
 /** 一级结果：平台歌曲列表 */
@@ -764,8 +766,14 @@ async function openSongSources(song) {
     $('view-search').innerHTML = `<div class="empty-tip">B 站搜索失败：${esc(res.error)}</div>`;
     return;
   }
-  state.videos = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
+  // 把这首歌的时长传给排序：时长接近的视频优先，差太多的压下去
+  state.videos = rankMusicResults(res.data || [], {
+    filter: $('music-only')?.checked !== false,
+    targetSec: song.durationSec || 0,
+  });
   renderSourceResults();
+  resetListCursor();
+  focusPane('content');
 }
 
 /** 二级结果：B 站音源列表（元数据来自平台歌曲） */
@@ -1910,7 +1918,15 @@ document.querySelectorAll('#search-mode button').forEach((b) => {
     if (kw) doSearch();
   });
 });
-$('search-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+$('search-input').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  // 回车即离开输入框进入选择阶段：焦点交给内容区，↑↓ 直接选结果
+  $('search-input').blur();
+  resetListCursor();
+  focusPane('content');
+  doSearch();
+});
 $('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
 // ---------------------------------------------------------------------------

@@ -54,14 +54,33 @@ function _derivedPenalty(song) {
   return DERIVED_RE.test(song.name || '') || DERIVED_RE.test(song.artist || '') ? 0.12 : 0;
 }
 
+/**
+ * 时长吻合度（用户反馈：歌曲长度是很强的依据）
+ * 同一首歌的不同来源，时长差通常只有几秒到十几秒——差得多基本就不是同一版本。
+ * 但 B 站视频可能带片头/片尾/MV 花絮，容差不能太死，所以分档给分而不是一刀切。
+ */
 function _durationScore(videoSec, songSec) {
   if (!videoSec || !songSec) return 0.4;         // 缺时长给中性分
   const diff = Math.abs(videoSec - songSec);
-  if (diff <= 5) return 1;
-  if (diff <= 15) return 0.5;
-  if (diff <= 30) return 0.2;
-  return 0;
+  if (diff <= 2) return 1.0;                     // 几乎同一版本
+  if (diff <= 5) return 0.92;
+  if (diff <= 10) return 0.80;
+  if (diff <= 20) return 0.60;                   // 可能带少量片头片尾
+  if (diff <= 35) return 0.35;
+  if (diff <= 60) return 0.15;
+  return 0;                                      // 差一分钟以上，基本不是同一首
 }
+
+/** 硬否决：两边都有时长且差得太远，直接排除（不给它靠文本相似度翻盘的机会） */
+function _durationVeto(videoSec, songSec) {
+  if (!videoSec || !songSec) return false;
+  return Math.abs(videoSec - songSec) > 90;
+}
+
+/** 提速：三段权重时代长只占 0.25，现在提到 0.40（歌名 0.40 / 时长 0.40 / 歌手 0.20） */
+const W_TITLE = 0.40;
+const W_DURATION = 0.40;
+const W_ARTIST = 0.20;
 
 /**
  * @param {object} parsed  parseTitle() 的返回
@@ -97,11 +116,13 @@ export async function matchMusic(parsed, videoDurationSec, fetcher) {
       fetcher.qqSearch ? fetcher.qqSearch(kw).catch(() => []) : Promise.resolve([]),
     ]);
     for (const song of results.flat()) {
+      // 时长差一个世纪的不可能是同一首歌，直接跳过（避免文本相似度误判）
+      if (_durationVeto(videoDurationSec, song.durationSec)) continue;
       const sim = _similarity(cand.title, song.name);
       let score =
-        sim * 0.5 +
-        _durationScore(videoDurationSec, song.durationSec) * 0.25 +
-        _artistOverlap(cand.artist, song.artist) * 0.25;
+        sim * W_TITLE +
+        _durationScore(videoDurationSec, song.durationSec) * W_DURATION +
+        _artistOverlap(cand.artist, song.artist) * W_ARTIST;
       // 歌名完全一致（归一化后）时奖励：UP 主名不符不应否决精确曲名命中
       if (sim >= 1 && score < 0.8) score += 0.1;
       // 翻唱/伴奏/营销版降权；同分微弱领先时优先 QQ（官方曲库覆盖更全）

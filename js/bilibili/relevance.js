@@ -61,9 +61,10 @@ function _count(hay, needles) {
 
 /**
  * @param {{title: string, upName?: string, durationSec?: number}} r 搜索结果项
+ * @param {number} targetSec 目标歌曲时长（秒，可选）——给了就按时长吻合度加减分
  * @returns {{score: number, reasons: string[]}} 分数 0~10 与命中理由（调试/展示用）
  */
-export function musicRelevance(r) {
+export function musicRelevance(r, targetSec = 0) {
   const title = r.title || '';
   const up = r.upName || r.up || '';
   const reasons = [];
@@ -90,6 +91,18 @@ export function musicRelevance(r) {
   if (d >= 90 && d <= 420) { score += 0.8; reasons.push('时长像单曲'); }
   else if (d > 0 && (d < 40 || d > 1800)) { score -= 0.8; reasons.push('时长像非单曲'); }
 
+  // 时长吻合（用户反馈：歌曲长度是很强的依据）
+  // 知道目标歌曲多长时，时长接近的视频才可能是它；差太远的直接压下去
+  if (targetSec > 0 && d > 0) {
+    const diff = Math.abs(d - targetSec);
+    if (diff <= 3) { score += 4.0; reasons.push('时长吻合'); }
+    else if (diff <= 8) { score += 3.0; reasons.push('时长接近'); }
+    else if (diff <= 15) { score += 1.6; }
+    else if (diff <= 30) { score += 0.2; }
+    else if (diff <= 60) { score -= 1.5; reasons.push('时长偏差'); }
+    else { score -= 4.0; reasons.push('时长差太多'); }
+  }
+
   // 播放量高是弱正信号（音乐视频播放量分布极高）
   if ((r.play || 0) > 50000) { score += 0.5; reasons.push('高播放'); }
 
@@ -105,17 +118,29 @@ export function isMusicRelevant(r, threshold = 4) {
  * 重排 + 过滤：音乐相关的排前面（分数降序），可选丢弃不相关项。
  * @returns {Array<{...r, musicScore, musicReasons}>}
  */
-export function rankMusicResults(results, { filter = true, threshold = 4 } = {}) {
+export function rankMusicResults(results, { filter = true, threshold = 4, targetSec = 0 } = {}) {
   const scored = results.map(r => {
-    const { score, reasons } = musicRelevance(r);
+    const { score, reasons } = musicRelevance(r, targetSec);
     return { ...r, musicScore: score, musicReasons: reasons };
   });
+  // 已知目标时长时：差超过 90 秒的一定沉底（即使文本信号很强）。
+  // 这一条比加减分更硬——用户明确说过"歌曲长度是很强的依据"。
+  const durDiff = (r) => (targetSec > 0 && r.durationSec) ? Math.abs(r.durationSec - targetSec) : Infinity;
+  const cmp = (a, b) => {
+    if (targetSec > 0) {
+      const da = durDiff(a), db = durDiff(b);
+      if (da > 90 && db <= 90) return 1;
+      if (db > 90 && da <= 90) return -1;
+    }
+    return b.musicScore - a.musicScore;
+  };
+
   const kept = filter ? scored.filter(r => r.musicScore >= threshold) : scored;
   if (kept.length < 3 && filter) {
     // 过滤太狠时放回全部但保持排序（宁可展示也不空屏）
-    return scored.sort((a, b) => b.musicScore - a.musicScore);
+    return scored.sort(cmp);
   }
-  return kept.sort((a, b) => b.musicScore - a.musicScore);
+  return kept.sort(cmp);
 }
 
 // ── Node 单测 ──
