@@ -477,7 +477,10 @@ if (volumeEl) {
 
 // 点播放条左侧（封面/歌名）→ 打开「播放中」页面
 $('dock-track').addEventListener('click', () => openNow());
-$('dock-expand').addEventListener('click', () => openNow());
+// 三角：切换侧边队列抽屉（沉浸层入口保留在点封面）
+$('dock-expand').addEventListener('click', toggleQueueDrawer);
+$('dock-expand').title = '播放队列';
+$('dock-expand').innerHTML = '<svg class="icon"><use href="#i-queue"/></svg>';
 $('dock-fav').addEventListener('click', () => {
   const cur = state.queue[state.index];
   if (cur) toggleLocalFav(cur);
@@ -1329,6 +1332,61 @@ function trackMenuItems(track, opts = {}) {
 }
 
 /** 插到当前曲目之后播放（按 bvid 去重，避免同一视频重复入队） */
+// ---------------------------------------------------------------------------
+// 侧边队列抽屉
+// ---------------------------------------------------------------------------
+function renderQueueDrawer() {
+  const list = $('qd-list');
+  if (!list) return;
+  $('qd-count').textContent = `${state.queue.length} 首 · 当前第 ${state.index + 1} 首`;
+  if (!state.queue.length) {
+    list.innerHTML = '<div class="empty-tip">队列是空的<br/>去搜索歌曲，或在 B站浏览器里点「收听此视频」</div>';
+    return;
+  }
+  list.innerHTML = state.queue.map((t, i) => {
+    const cur = i === state.index;
+    return `<div class="qd-row${cur ? ' playing' : ''}" data-i="${i}">
+      <img class="qd-cover" src="${esc(t.coverNet || t.coverBili || '')}" alt="" onerror="this.style.visibility='hidden'">
+      <div class="qd-main"><div class="qd-title">${esc(t.title)}</div><div class="qd-sub">${esc(t.artistText || '')}</div></div>
+      <span class="qd-dur">${fmtTime(t.duration || 0)}</span>
+      <button class="qd-remove" title="移除" data-remove="${i}"><svg class="icon"><use href="#i-close"/></svg></button>
+    </div>`;
+  }).join('');
+}
+
+function toggleQueueDrawer(force) {
+  const d = $('queue-drawer');
+  if (!d) return;
+  const open = force ?? !d.classList.contains('open');
+  if (open) renderQueueDrawer();
+  d.classList.toggle('open', open);
+  d.setAttribute('aria-hidden', String(!open));
+}
+
+$('qd-close')?.addEventListener('click', () => toggleQueueDrawer(false));
+$('qd-list')?.addEventListener('click', (e) => {
+  const rm = e.target.closest('[data-remove]');
+  if (rm) {
+    removeFromQueue(Number(rm.dataset.remove));
+    renderQueueDrawer();
+    return;
+  }
+  const row = e.target.closest('.qd-row');
+  if (row) {
+    state.index = Number(row.dataset.i);
+    startTrack(state.queue[state.index]);
+  }
+});
+// 队列变化时若抽屉开着就刷新
+const _origRemoveFromQueue = removeFromQueue;
+// 点击抽屉外部关闭
+document.addEventListener('click', (e) => {
+  const d = $('queue-drawer');
+  if (!d || !d.classList.contains('open')) return;
+  if (e.target.closest('#queue-drawer, #dock-expand')) return;
+  toggleQueueDrawer(false);
+});
+
 function queueNext(track) {
   const exists = state.queue.findIndex((t) => t.bvid === track.bvid);
   if (exists >= 0) state.queue.splice(exists, 1);
