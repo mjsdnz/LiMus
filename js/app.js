@@ -1211,10 +1211,18 @@ $('lab-params')?.addEventListener('change', (e) => {
   const input = e.target.closest('.param-input');
   if (!input) return;
   const key = input.dataset.key;
-  const val = Number(input.value);
-  if (!isFinite(val)) return;
-  state.visualizer?.setParam(key, val);
-  toast(`${key} = ${val}`);
+  const raw = Number(input.value);
+  if (!isFinite(raw)) return;
+  const [label, min, max] = paramMeta(key);
+  state.visualizer?.setParam(key, raw);
+  // 回写实际生效值：超范围会被钳制，不回写用户会以为填进去的就是生效值
+  const applied = state.visualizer?.params?.[key];
+  if (typeof applied === 'number') input.value = applied;
+  if (typeof applied === 'number' && Math.abs(applied - raw) > 1e-9) {
+    toast(`${label} 限制在 ${min}~${max}，已取 ${applied}`);
+  } else {
+    toast(`${label} = ${applied}`);
+  }
 });
 
 // 重置全部参数

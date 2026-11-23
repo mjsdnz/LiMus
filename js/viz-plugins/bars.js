@@ -40,16 +40,19 @@ export default {
     for (let i = 0; i < n; i++) fused[i] = smoothField(((i + 0.5) / n) * w, w, smoothValues, { sigmaCells: 0.9 });
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
-    const padX = 16 * scale;
-    const padTop = h * P('bars.pad') + 8 * scale;
-    const padBottom = h * P('bars.pad') + 12 * scale;
-    const usableW = w - padX * 2;
-    const usableH = h - padTop - padBottom;
+    const padX = Math.min(w * 0.2, 16 * scale);
+    // 留白必须给柱子留出画布：无论参数多离谱，usableH 至少要有 30% 高度
+    const padRatio = Math.min(0.3, Math.max(0, P('bars.pad')));
+    const padTop = Math.min(h * 0.3, h * padRatio + 8 * scale);
+    const padBottom = Math.min(h * 0.3, h * padRatio + 12 * scale);
+    const usableW = Math.max(10, w - padX * 2);
+    const usableH = Math.max(h * 0.3, h - padTop - padBottom);
     const baseline = h - padBottom;
 
-    const slot = usableW / n;
-    const barW = Math.max(6 * scale, Math.min(60 * scale, slot * P('bars.width')));
-    const step = usableW / n;
+    const slot = Math.max(1, usableW / n);
+    // 柱宽：至少 2px、最多不超过槽宽（否则会互相覆盖成一整块）
+    const barW = Math.max(2, Math.min(slot * 0.98, slot * P('bars.width')));
+    const step = slot;
     const r = barW / 2;
 
     ctx.save();
@@ -63,7 +66,7 @@ export default {
       neuGroove(ctx, x, padTop, barW, usableH, r);
 
       // 凸起胶囊（电平高度，从底部向上）
-      const barH = Math.max(barW, v * usableH);
+      const barH = Math.min(usableH, Math.max(barW, v * usableH));
       const y = baseline - barH;
       neuRaised(ctx, x, y, barW, barH, r, NEU.base);
 
@@ -79,7 +82,7 @@ export default {
       const cur = extPeaks ? (extPeaks[i] || 0) : (peaks[i] || 0);
       if (!extPeaks) peaks[i] = v >= cur ? v : Math.max(0, cur - P('bars.gravity'));
       if (peaks[i] > 0.03) {
-        const py = baseline - Math.max(barH, peaks[i] * usableH) - 8;
+        const py = Math.max(padTop, baseline - Math.max(barH, peaks[i] * usableH) - 8);
         neuRaised(ctx, x + barW * 0.25, py, barW * 0.5, 4, 2, '#CFC8FF');
       }
     }

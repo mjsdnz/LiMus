@@ -66,6 +66,22 @@ export const DEFAULT_PARAMS = {
   'env.gravity': 0.010,  // 峰值帽下落速度（每帧）
 };
 
+/** 分析/动态参数的合法区间（setParam 会按它钳制，防止手输超范围把画面搞坏） */
+const PARAM_RANGES = {
+  'map.fMin': [20, 500],
+  'map.fMax': [1000, 20000],
+  'map.noise': [0, 60],
+  'map.hiUp': [0.01, 1],
+  'map.hiDown': [0, 0.3],
+  'map.power': [0.4, 2],
+  'map.tilt': [0, 1.5],
+  'map.pinkGain': [0, 1.2],
+  // 包络参数留出“能动”的区间：太小会静止、太大会一帧归零
+  'env.attack': [0.08, 1],
+  'env.decay': [0.02, 0.95],
+  'env.gravity': [0, 0.05],
+};
+
 export class Visualizer {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -321,12 +337,24 @@ export class Visualizer {
 
   /** 面板改参数：立即生效并持久化 */
   setParam(key, value) {
-    const num = Number(value);
+    let num = Number(value);
     if (!isFinite(num)) return;
+    // 钳制到合法区间：插件参数从插件声明里取，分析/动态参数从 PARAM_RANGES 取
+    const range = PARAM_RANGES[key] || this._pluginRange(key);
+    if (range) num = Math.min(range[1], Math.max(range[0], num));
     this.params[key] = num;
     try { localStorage.setItem('limus-viz-params', JSON.stringify(this.params)); } catch { /* 忽略 */ }
     // 改映射参数时重置自适应状态，避免旧带宽继续生效
     if (key.startsWith('map.')) this._hiBin = null;
+  }
+
+  /** 查插件声明的参数范围 [min, max] */
+  _pluginRange(key) {
+    for (const plug of Object.values(BUILTIN_PLUGINS)) {
+      const def = plug?.params?.[key];
+      if (def) return [def.min ?? 0, def.max ?? 1];
+    }
+    return null;
   }
 
   /** 当前参数（含插件默认值合并后的完整视图） */
