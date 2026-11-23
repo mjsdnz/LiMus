@@ -1033,7 +1033,9 @@ html, body { background: var(--base); }
 .np-bottombar {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 51;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
-  padding: var(--s3) var(--s4) var(--s3);
+  /* 左右留白随窗口加宽（15vw，封顶 420px）：
+     进度条不横穿整屏，最大化时约占 2/3 宽，与主界面播放坞观感一致 */
+  padding: var(--s3) clamp(32px, 15vw, 420px) var(--s3);
   opacity: 0; pointer-events: none; transform: translateY(10px);
   transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
