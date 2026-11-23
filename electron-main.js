@@ -2,7 +2,7 @@
  * LiMus — Electron 主进程
  * 职责：窗口、配置持久化、B站 API 代理（渲染层禁止直连 bilibili，绕 CORS）、迷你浏览器。
  */
-const { app, BrowserWindow, ipcMain, session, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -144,12 +144,15 @@ function createWindow() {
     minWidth: 900,
     minHeight: 600,
     title: 'LiMus',
-    backgroundColor: '#00000000',
-    // 无边框 + 透明窗口：让 CSS 画的圆角外壳成为唯一轮廓，
-    // 避免"方形内容 + 圆角窗口"产生四个突兀的直角
+    backgroundColor: '#E0E5EC',
+    // 自绘标题栏（风格统一优先），但不用 transparent：
+    //   transparent 在 Windows 上会让 maximize/unmaximize 不触发、isMaximized()
+    //   恒 false、窗口被撑出屏幕、贴边分屏失效（Electron 官方 issue #23275）——
+    //   这是之前"最大化后按钮点不中"的真正病根。
+    //   非透明 + thickFrame 让系统用 **原生圆角**（Win11 DWM）裁切窗口，
+    //   视觉上仍是圆角外壳，而最大化、拖动、双击、Aero Snap 全部恢复原生行为。
     frame: false,
-    transparent: true,
-    hasShadow: true,
+    thickFrame: true,
     titleBarStyle: 'hidden',
     roundedCorners: true,
     autoHideMenuBar: true,
@@ -170,23 +173,8 @@ function createWindow() {
       mainWindow.webContents.send('window-state', { maximized: mainWindow.isMaximized() });
     }
   };
-  // 无边框+透明窗口在 Windows 最大化时会被系统撑大并偏移（视觉与点击命中错位）。
-  // 最大化时强制对齐到工作区；还原时恢复用户之前的窗口大小。
-  let normalBounds = null;
-  mainWindow.on('maximize', () => {
-    try {
-      normalBounds = mainWindow.getNormalBounds();
-      const wa = screen.getPrimaryDisplay().workArea;
-      mainWindow.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
-    } catch { /* 忽略 */ }
-    pushWinState();
-  });
-  mainWindow.on('unmaximize', () => {
-    try {
-      if (normalBounds) mainWindow.setBounds(normalBounds);
-    } catch { /* 忽略 */ }
-    pushWinState();
-  });
+  mainWindow.on('maximize', pushWinState);
+  mainWindow.on('unmaximize', pushWinState);
 }
 
 app.whenReady().then(() => {

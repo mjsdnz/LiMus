@@ -591,3 +591,26 @@
 - 最大化时记录原窗口 bounds，并强制 `setBounds` 对齐到工作区（workArea）
 - 还原时恢复之前的窗口大小
 - 前端 `body.is-maximized` 圆角归零逻辑不变
+
+## v0.14.0 (2026-11-23) — 窗口方案调研后定稿：去掉 transparent，保留自绘风格
+
+### 调研结论
+用户要求查成熟方案。Electron 官方 issue [#23275](https://github.com/electron/electron/issues/23275)
+/ [#12854](https://github.com/electron/electron/issues/12854) 确认：**`transparent: true` 在 Windows 上
+是所有窗口 bug 的总源头** —— `maximize/unmaximize` 事件不触发、`isMaximized()` 恒 false、
+窗口被系统撑出屏幕（视觉与点击命中错位）、Aero Snap 贴边分屏失效。
+
+官方两条路：
+1. `titleBarOverlay`（Window Controls Overlay）—— 系统画三键，最稳，但**风格不统一**（用户否决）
+2. 非透明 + `thickFrame` —— 系统用 DWM 原生圆角裁切窗口，**视觉仍是圆角外壳**，
+   最大化/拖动/双击/Snap 全部恢复原生行为 ✔ 采用
+
+### 实施
+- 主窗口：`transparent: true` → 移除；`thickFrame: true`；背景色直接用主题基底 `#E0E5EC`
+- 删除 v0.13.3 里手动 `setBounds` 对齐工作区的 hack（原生行为已正确）
+- 前端：`#app`/`#now-layer`/`.viz-full` 不再自绘圆角与透明，交给系统裁切；
+  沉浸层与可视化层的点击命中随之与视觉一致
+- 修复：`maximize` 监听被误删导致前端 `is-maximized` 不更新（补回）
+
+实测（真实鼠标点击自绘 □）：1060×700 → 2512×1440，`is-maximized=true`、原生 `isMaximized=true`；
+再点还原 1060×700。

@@ -877,13 +877,12 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.1); }
    --------------------------------------------------------------------------
    透明窗口 + 外壳圆角 → 四角与软 UI 一致；播放坞改为悬浮面板（四周留边 + 圆角）。
    ========================================================================== */
-html, body { background: transparent; }
+html, body { background: var(--base); }
 
 #app {
   background: var(--base);
-  border-radius: 18px;
+  /* 圆角由系统原生裁切（thickFrame），这里不再自绘 */
   overflow: hidden;
-  box-shadow: 0 0 0 1px rgba(184, 188, 194, 0.35);
 }
 
 /* 播放坞：从通栏方块改为悬浮圆角面板 */
@@ -915,20 +914,12 @@ html, body { background: transparent; }
 }
 
 /* 最大化时窗口铺满屏幕，外壳不再需要圆角 */
-body.is-maximized #app { border-radius: 0; }
 
 /* ==========================================================================
    沉浸层 / 全屏可视化的圆角：它们是 #app 的兄弟节点，不被外壳裁切，
    之前一直画成直角覆盖在圆角外壳上（只有最大化时才该是直角）。
    ========================================================================== */
-#now-layer, .viz-full {
-  border-radius: 18px;
-  overflow: hidden;
-}
-body.is-maximized #now-layer,
-body.is-maximized .viz-full {
-  border-radius: 0;
-}
+#now-layer, .viz-full { overflow: hidden; }
 
 /* ================= 可视化抽屉菜单 ================= */
 .viz-menu-wrap { position: relative; }
