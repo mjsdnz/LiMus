@@ -140,13 +140,113 @@ function setStatusBar(text) {
   if (el) el.textContent = text;
 }
 
+// ---------------------------------------------------------------------------
+// 底部「频谱」面板：纯字符块可视化（▁▂▃▄▅▆▇█）
+// 比 canvas 图形更贴合 TUI，而且没有渐变/高对比/高频闪烁，久看不累
+// ---------------------------------------------------------------------------
+const SPEC_BLOCKS = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
+const SPEC_BARS = 56;
+
+function startSpec() {
+  const el = $('spec');
+  if (!el) return;
+  el.innerHTML = Array.from({ length: SPEC_BARS }, () => '<span> </span>').join('');
+  const spans = [...el.children];
+
+  let analyser = null;
+  let freq = null;
+  let smooth = new Array(SPEC_BARS).fill(0);
+
+  const loop = () => {
+    requestAnimationFrame(loop);
+    if (!analyser) {
+      try {
+        analyser = source.getAnalyser();
+        freq = new Uint8Array(analyser.frequencyBinCount);
+      } catch { return; }
+    }
+    if (!freq) return;
+    analyser.getByteFrequencyData(freq);
+
+    // 64 段对数谱 → 56 列（低频密、高频疏，和字符高度匹配）
+    const bins = freq.length;
+    const playing = source.playing;
+    for (let i = 0; i < SPEC_BARS; i++) {
+      let v = 0;
+      if (playing) {
+        const lo = Math.floor(Math.pow(i / SPEC_BARS, 1.7) * bins * 0.55);
+        const hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / SPEC_BARS, 1.7) * bins * 0.55));
+        let peak = 0;
+        for (let b = lo; b < hi && b < bins; b++) if (freq[b] > peak) peak = freq[b];
+        // 倾斜补偿：高频天然弱，给一点增益让整条频谱都有起伏
+        v = Math.pow(peak / 255, 0.7) * (0.55 + 0.9 * Math.pow(i / SPEC_BARS, 0.6));
+      }
+      // 静止时留一条基线，避免面板看起来像坏了
+      if (!playing) v = 0.13;   // 取整后落到 ▁，留一条基线
+      // 上升快、下落稍慢，字符跳动才不会抽搐
+      smooth[i] += (v - smooth[i]) * (v > smooth[i] ? 0.55 : 0.20);
+      const idx = Math.min(SPEC_BLOCKS.length - 1, Math.round(smooth[i] * (SPEC_BLOCKS.length - 1)));
+      const ch = SPEC_BLOCKS[idx];
+      if (spans[i].textContent !== ch) spans[i].textContent = ch;
+      const cls = i < 6 ? 'hi' : '';
+      if (spans[i].className !== cls) spans[i].className = cls;
+    }
+  };
+  loop();
+}
+
+// ---------------------------------------------------------------------------
+// 底部「队列」面板摘要
+// ---------------------------------------------------------------------------
+function updateQueueLine() {
+  const el = $('queue-line');
+  if (!el) return;
+  if (!state.queue.length) {
+    el.innerHTML = '<span>空</span><span class="qh" id="qh-open">打开 &gt;</span>';
+  } else {
+    const cur = state.queue[state.index];
+    const next = state.queue[state.index + 1];
+    let html = cur ? `<b>${esc(cur.title)}</b>` : '<span>—</span>';
+    if (next) html += `<span class="sep">/</span><span>${esc(next.title)}</span>`;
+    el.innerHTML = html
+      + `<span class="qh" id="qh-open"> · ${state.queue.length} 首 &gt;</span>`;
+  }
+  $('qh-open')?.addEventListener('click', (e) => { e.stopPropagation(); toggleQueueDrawer(true); });
+}
+
+// ---------------------------------------------------------------------------
+// 顶栏调色板按钮：点一下换一套
+// ---------------------------------------------------------------------------
+function bindPaletteButton() {
+  const btn = $('palette-btn');
+  if (!btn) return;
+  const refresh = () => {
+    const t = document.body.dataset.theme || 'default';
+    btn.textContent = '调色板 ' + t.toUpperCase();
+  };
+  btn.addEventListener('click', () => {
+    const cur = document.body.dataset.theme || 'default';
+    const next = THEMES[(THEMES.indexOf(cur) + 1) % THEMES.length];
+    applyTheme(next, true);
+    refresh();
+  });
+  refresh();
+  // 设置里改配色时，顶栏按钮也要跟着变
+  $('cfg-theme')?.addEventListener('change', refresh);
+}
+
+const VIEW_TITLES = { search: '搜索结果', favs: '音乐库', playlist: '队列', settings: '设置' };
+
 function switchView(name) {
   state.view = name;
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${name}`).classList.add('active');
   document.querySelectorAll('.rail-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
-  const c = $('content');
-  if (c) c.scrollTop = 0;           // 切页回顶部，避免沿用上一页滚动位置
+  const t = $('content-title');
+  if (t) t.textContent = VIEW_TITLES[name] || '内容';
+  // 滚动容器是 #content 内的 .pane-body
+  const c = document.querySelector('#content > .pane-body');
+  if (c) c.scrollTop = 0;
   hideContextMenu();
 }
 
@@ -783,6 +883,7 @@ function markPlayingRow(bvid) {
 // 播放列表 / 收藏夹视图
 // ---------------------------------------------------------------------------
 function updatePlaylistView() {
+  updateQueueLine();
   const wrap = $('view-playlist');
   wrap.innerHTML = `<div class="page-head"><h1>队列</h1><p>${state.queue.length} 首 · 当前第 ${state.index + 1} 首</p></div>`;
   if (!state.queue.length) {
@@ -1895,6 +1996,9 @@ api.appWindow?.onState?.((st) => {
   restoreQueue();
   api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
   switchView('search');
+  startSpec();
+  updateQueueLine();
+  bindPaletteButton();
   $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
 })();
 

@@ -41,77 +41,66 @@
   </svg>
 
   <div id="app">
-    <!-- ======================= 导航轨 ======================= -->
-    <nav id="rail">
-      <div id="brand" title="LiMus">
-        <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-          <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#brand-grad)"/>
-          <path d="M11 21V12M16 21V9M21 21v-6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
-          <defs><linearGradient id="brand-grad" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#3B82F6"/><stop offset="1" stop-color="#6366F1"/>
-          </linearGradient></defs>
-        </svg>
+
+    <!-- ======================= 顶栏 ======================= -->
+    <div class="bar bar-top">
+      <div id="brand" title="LiMus"></div>
+      <span class="sep">|</span>
+      <div class="segmented" id="search-mode" role="tablist">
+        <button data-mode="platform" class="active" role="tab">平台</button>
+        <button data-mode="bili" role="tab">B站</button>
       </div>
-
-      <div class="rail-group">
-        <button class="rail-btn active" data-view="search">
-          <svg class="icon"><use href="#i-search"/></svg><span>搜索</span>
-        </button>
-        <button class="rail-btn" data-view="favs">
-          <svg class="icon"><use href="#i-library"/></svg><span>音乐库</span>
-        </button>
-        <button class="rail-btn" data-view="playlist">
-          <svg class="icon"><use href="#i-queue"/></svg><span>队列</span>
-        </button>
-        <button class="rail-btn" data-view="settings">
-          <svg class="icon"><use href="#i-settings"/></svg><span>设置</span>
-        </button>
+      <label class="k" for="search-input" style="padding-left:8px">搜索：</label>
+      <div class="search-field">
+        <input id="search-input" type="text" placeholder="歌曲 / 歌手 / B站链接" spellcheck="false" />
+        <span class="caret" aria-hidden="true"></span>
       </div>
+      <button id="search-btn" class="btn" title="搜索">搜索</button>
+      <label class="pill-toggle" title="按音乐相关性过滤">
+        <input type="checkbox" id="music-only" checked />
+        <span class="pill-track"></span>
+        <span class="pill-label">仅音乐</span>
+      </label>
+      <button id="mini-browser-btn" class="btn" title="打开 B 站浏览器">B站</button>
+      <span class="spacer"></span>
+      <span class="k" id="login-badge">未登录</span>
+      <span class="sep">|</span>
+      <button id="palette-btn" class="btn" title="切换配色">调色板 DEFAULT</button>
+      <div class="win-controls">
+        <button id="win-min" class="win-btn" title="最小化"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        <button id="win-max" class="win-btn" title="最大化"><svg viewBox="0 0 12 12" width="10" height="10"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
+        <button id="win-close" class="win-btn win-btn-close" title="关闭"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg></button>
+      </div>
+    </div>
 
-    </nav>
+    <!-- ======================= 平铺主体 ======================= -->
+    <div class="stack">
+      <div class="main-tiles">
 
-    <!-- ======================= 主区 ======================= -->
-    <div id="main">
-      <header id="topbar">
-        <div class="search-field">
-          <svg class="icon icon-muted"><use href="#i-search"/></svg>
-          <input id="search-input" type="text" placeholder="搜索歌曲、歌手或粘贴 B 站链接" spellcheck="false" />
-        </div>
+        <!-- 左：导航 -->
+        <nav id="rail">
+          <div class="title">导航</div>
+          <div class="rail-group">
+            <button class="rail-btn active" data-view="search"><span class="n">01</span><span class="label">搜索</span></button>
+            <button class="rail-btn" data-view="favs"><span class="n">02</span><span class="label">音乐库</span></button>
+            <button class="rail-btn" data-view="playlist"><span class="n">03</span><span class="label">队列</span></button>
+            <button class="rail-btn" data-view="settings"><span class="n">04</span><span class="label">设置</span></button>
+          </div>
+          <div class="rail-foot">
+            <div class="hlp">TAB 切面板</div>
+            <div class="hlp">↑↓ 选择</div>
+            <div class="hlp">ENTER 打开</div>
+          </div>
+        </nav>
 
-        <div class="segmented" id="search-mode" role="tablist">
-          <button data-mode="platform" class="active" role="tab">平台</button>
-          <button data-mode="bili" role="tab">B站</button>
-        </div>
-
-        <label class="pill-toggle" title="按音乐相关性过滤">
-          <input type="checkbox" id="music-only" checked />
-          <span class="pill-track"><span class="pill-thumb"></span></span>
-          <span class="pill-label">仅音乐</span>
-        </label>
-
-        <button id="search-btn" class="btn btn-primary">搜索</button>
-
-        <div class="topbar-spacer"></div>
-
-        <button id="mini-browser-btn" class="btn btn-ghost" title="打开 B 站浏览器">
-          <svg class="icon"><use href="#i-external"/></svg><span>B站</span>
-        </button>
-
-        <div class="win-controls">
-          <button id="win-min" class="win-btn" title="最小化"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
-          <button id="win-max" class="win-btn" title="最大化"><svg viewBox="0 0 12 12" width="12" height="12"><rect x="2.5" y="2.5" width="7" height="7" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
-          <button id="win-close" class="win-btn win-btn-close" title="关闭"><svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.2"/></svg></button>
-        </div>
-      </header>
-
-      <main id="content">
-        <section id="view-search" class="view active"></section>
-
-        <section id="view-favs" class="view"></section>
-
-        <section id="view-playlist" class="view"></section>
-
-        <section id="view-settings" class="view">
+        <!-- 中：内容 -->
+        <main id="content">
+          <div class="title" id="content-title">搜索结果</div>
+          <div class="pane-body">
+            <section id="view-search" class="view active"></section>
+            <section id="view-favs" class="view"></section>
+            <section id="view-playlist" class="view"></section>
+            <section id="view-settings" class="view">
           <div class="page-head">
             <h1>设置</h1>
             <p>账号、音质与歌词来源</p>
@@ -187,48 +176,63 @@
             <button id="cfg-save" class="btn btn-primary">保存设置</button>
           </div>
         </section>
-      </main>
+          </div>
+        </main>
+
+        <!-- 右：正在播放 -->
+        <aside id="now-pane">
+          <div class="title">正在播放</div>
+          <div class="pane-body now">
+            <div id="dock-track" title="打开播放视图">
+              <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%2311151E'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%233A4353' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+            </div>
+            <div class="meta">
+              <div id="track-title">未播放</div>
+              <div id="track-artist">从搜索开始，或打开 B站</div>
+            </div>
+            <div id="dock-progress">
+              <span id="time-cur">0:00</span>
+              <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
+              <span id="time-total">0:00</span>
+            </div>
+            <div id="dock-controls">
+              <button id="btn-prev" class="icon-btn" title="上一首"><svg class="icon"><use href="#i-prev"/></svg></button>
+              <button id="btn-play" class="icon-btn icon-btn-primary" title="播放/暂停"><svg class="icon"><use href="#i-play"/></svg></button>
+              <button id="btn-next" class="icon-btn" title="下一首"><svg class="icon"><use href="#i-next"/></svg></button>
+            </div>
+            <div id="dock-actions">
+              <div class="volume-wrap">
+                <svg class="icon icon-muted"><use href="#i-volume"/></svg>
+                <input id="volume" type="range" min="0" max="100" value="100" aria-label="音量" />
+              </div>
+              <button id="dock-fav" class="icon-btn" title="收藏到本地"><svg class="icon"><use href="#i-heart"/></svg></button>
+              <button id="dock-expand" class="icon-btn" title="播放队列"><svg class="icon"><use href="#i-queue"/></svg></button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- 底部：频谱 + 队列 -->
+      <div class="bottom-tiles">
+        <section class="pane" id="spec-pane">
+          <div class="title">频谱</div>
+          <div class="pane-body"><div class="spec" id="spec"></div></div>
+        </section>
+        <section class="pane" id="queue-pane">
+          <div class="title">队列</div>
+          <div class="pane-body"><div class="queue-line" id="queue-line">空</div></div>
+        </section>
+      </div>
     </div>
 
-    <!-- ======================= 播放坞 ======================= -->
-    <footer id="dock">
-      <div id="dock-track" title="打开播放视图">
-        <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231B1E26'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
-        <div class="dock-meta">
-          <div id="track-title">未播放</div>
-          <div id="track-artist">从搜索开始，或打开 B站</div>
-        </div>
-      </div>
-
-      <div id="dock-controls">
-        <button id="btn-prev" class="icon-btn" title="上一首"><svg class="icon"><use href="#i-prev"/></svg></button>
-        <button id="btn-play" class="icon-btn icon-btn-primary" title="播放/暂停"><svg class="icon"><use href="#i-play"/></svg></button>
-        <button id="btn-next" class="icon-btn" title="下一首"><svg class="icon"><use href="#i-next"/></svg></button>
-      </div>
-
-      <div id="dock-progress">
-        <span id="time-cur">0:00</span>
-        <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
-        <span id="time-total">0:00</span>
-      </div>
-
-      <div id="dock-actions">
-        <div class="volume-wrap">
-          <svg class="icon icon-muted"><use href="#i-volume"/></svg>
-          <input id="volume" type="range" min="0" max="100" value="100" aria-label="音量" />
-        </div>
-        <button id="dock-fav" class="icon-btn" title="收藏到本地"><svg class="icon"><use href="#i-heart"/></svg></button>
-        <button id="dock-expand" class="icon-btn" title="播放视图"><svg class="icon"><use href="#i-chevron-down"/></svg></button>
-      </div>
-    </footer>
-
-    <!-- ======================= 状态栏（快捷键常驻） ======================= -->
-    <div id="statusbar">
+    <!-- ======================= 状态栏 ======================= -->
+    <div class="bar bar-bot" id="statusbar">
       <span class="key">SPACE</span><span>播放/暂停</span>
-      <span class="key">←→</span><span>快进退</span>
-      <span class="key">↑↓</span><span>音量</span>
+      <span class="key">&larr;&rarr;</span><span>快进退</span>
+      <span class="key">&uarr;&darr;</span><span>音量</span>
       <span class="key">/</span><span>搜索</span>
-      <span class="key">TAB</span><span>切换视图</span>
+      <span class="key">TAB</span><span>切面板</span>
+      <span class="key">C</span><span>换配色</span>
       <span class="key">ESC</span><span>收起</span>
       <span class="spacer"></span>
       <span class="sb-right" id="sb-status">就绪</span>
