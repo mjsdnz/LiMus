@@ -478,7 +478,11 @@ if (volumeEl) {
 // 点播放条左侧（封面/歌名）→ 打开「播放中」页面
 $('dock-track').addEventListener('click', () => openNow());
 // 三角：切换侧边队列抽屉（沉浸层入口保留在点封面）
-$('dock-expand').addEventListener('click', toggleQueueDrawer);
+$('dock-expand').addEventListener('click', (e) => {
+  // 拦截冒泡，避免 document 的"点外部关闭"在同一个点击里又把它关掉
+  e.stopPropagation();
+  toggleQueueDrawer();
+});
 $('dock-expand').title = '播放队列';
 $('dock-expand').innerHTML = '<svg class="icon"><use href="#i-queue"/></svg>';
 $('dock-fav').addEventListener('click', () => {
