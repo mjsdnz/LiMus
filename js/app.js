@@ -1066,7 +1066,6 @@ const VIZ_STYLES = [
   { id: 'mirror', label: '镜像柱' },
   { id: 'oscilloscope', label: '示波器' },
   { id: 'lissajous', label: '矢量示波器' },
-  { id: 'milkdrop', label: 'Milkdrop' },
 ];
 
 function currentVizStyle() {
