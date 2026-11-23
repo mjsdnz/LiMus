@@ -49,7 +49,7 @@ export default {
     for (let i = 0; i < n; i++) {
       const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
       const v = Math.max(0, Math.min(1, smoothValues[i]));
-      const r = dotR * (0.55 + v * 1.35);
+      const r = dotR * (0.4 + Math.min(1, v * 1.7) * 1.9);
       const x = cx + Math.cos(ang) * R - r;
       const y = cy + Math.sin(ang) * R - r;
       neuRaised(ctx, x, y, r * 2, r * 2, r, NEU.base);

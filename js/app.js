@@ -987,7 +987,7 @@ function closeViz() {
 
 function toggleViz() { if (isVizOpen()) closeViz(); else openViz(); }
 
-// 可视化样式切换（循环切换 + 记住上次选择）
+// 可视化抽屉：样式单选 + 全屏开关
 const VIZ_STYLES = [
   { id: 'surface', label: '粘性面' },
   { id: 'bars', label: '凹槽柱' },
@@ -1004,24 +1004,53 @@ function applyVizStyle(id) {
   const style = VIZ_STYLES.find((s) => s.id === id) || VIZ_STYLES[0];
   localStorage.setItem('limus-viz-style', style.id);
   if (state.visualizer) state.visualizer.setPlugin(style.id);
-  const btn = $('np-viz-style');
-  if (btn) btn.querySelector('span').textContent = '样式：' + style.label;
+  renderVizMenu();
 }
 
-$('np-viz-style')?.addEventListener('click', () => {
+function renderVizMenu() {
+  const menu = $('np-viz-menu');
+  if (!menu) return;
   const cur = currentVizStyle();
-  const idx = VIZ_STYLES.findIndex((s) => s.id === cur);
-  const next = VIZ_STYLES[(idx + 1) % VIZ_STYLES.length];
-  applyVizStyle(next.id);
-  toast('可视化：' + next.label);
+  const full = isVizOpen();
+  menu.innerHTML = VIZ_STYLES.map((st) => `
+    <div class="menu-item${st.id === cur ? ' selected' : ''}" data-style="${st.id}">
+      <svg class="icon icon-sm"><use href="#i-${st.id === cur ? 'check' : 'disc'}"/></svg><span>${st.label}</span>
+    </div>`).join('')
+    + '<div class="menu-sep"></div>'
+    + `<div class="menu-item" id="viz-menu-full">
+         <svg class="icon icon-sm"><use href="#i-${full ? 'collapse' : 'expand'}"/></svg><span>${full ? '退出全屏' : '全屏显示'}</span>
+       </div>`;
+}
+
+function toggleVizMenu(force) {
+  const menu = $('np-viz-menu');
+  if (!menu) return;
+  const show = force ?? menu.hidden;
+  menu.hidden = !show;
+  if (show) renderVizMenu();
+}
+
+$('np-viz-menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizMenu(); });
+
+$('np-viz-menu')?.addEventListener('click', (e) => {
+  const item = e.target.closest('.menu-item');
+  if (!item) return;
+  if (item.id === 'viz-menu-full') { toggleViz(); }
+  else if (item.dataset.style) { applyVizStyle(item.dataset.style); toast('可视化：' + item.textContent.trim()); }
+  toggleVizMenu(false);
 });
 
-$('np-viz-btn')?.addEventListener('click', toggleViz);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.viz-menu-wrap')) toggleVizMenu(false);
+});
+
 $('viz-close')?.addEventListener('click', closeViz);
 
 // Esc：先关可视化，再收沉浸层
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  const menu = $('np-viz-menu');
+  if (menu && !menu.hidden) { toggleVizMenu(false); return; }
   if (isVizOpen()) { closeViz(); return; }
   if (isNowOpen()) closeNow();
 });
@@ -1030,29 +1059,20 @@ document.addEventListener('keydown', (e) => {
 (() => {
   const layer = $('now-layer');
   if (!layer) return;
-  // 鼠标进入顶部热区就一直显示；离开才收起。
-  // 注意：鼠标划入顶栏时浏览器会补发 mouseleave/mouseenter，
-  // 直接"离开即隐藏"会和 mousemove 互相打架 → 出现闪烁。
-  // 这里统一走 180ms 去抖：任何一次新的 mousemove 都会取消收起。
+  // 统一在 window 层判定：最大化时鼠标贴屏幕边不会触发 layer 的 mouseleave 抖动
   let hideTimer = null;
-  const show = () => {
-    clearTimeout(hideTimer);
-    hideTimer = null;
-    layer.classList.add('peek');
-  };
+  const show = () => { clearTimeout(hideTimer); hideTimer = null; layer.classList.add('peek'); };
   const scheduleHide = () => {
     if (hideTimer) return;
-    hideTimer = setTimeout(() => {
-      hideTimer = null;
-      layer.classList.remove('peek');
-    }, 180);
+    hideTimer = setTimeout(() => { hideTimer = null; layer.classList.remove('peek'); }, 160);
   };
-  layer.addEventListener('mousemove', (e) => {
+  window.addEventListener('mousemove', (e) => {
+    if (!isNowOpen()) return;
     if (e.clientY <= 72) show();
-    else if (e.clientY > 120) scheduleHide();
-    else clearTimeout(hideTimer), hideTimer = null;   // 中间过渡带：保持现状
-  });
-  layer.addEventListener('mouseleave', scheduleHide);
+    else if (e.clientY > 130) scheduleHide();
+    else { clearTimeout(hideTimer); hideTimer = null; }   // 过渡带保持现状
+  }, { passive: true });
+  document.addEventListener('mouseleave', scheduleHide);
 })();
 
 $('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());

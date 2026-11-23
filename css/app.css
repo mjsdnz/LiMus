@@ -929,3 +929,19 @@ body.is-maximized #now-layer,
 body.is-maximized .viz-full {
   border-radius: 0;
 }
+
+/* ================= 可视化抽屉菜单 ================= */
+.viz-menu-wrap { position: relative; }
+.np-viz-menu {
+  position: absolute; right: 0; top: calc(100% + 8px);
+  min-width: 190px; padding: 8px;
+  border-radius: var(--r-md);
+  background: var(--base);
+  box-shadow: var(--raise);
+  z-index: 60;
+  animation: menu-pop 180ms var(--spring);
+}
+.np-viz-menu .menu-item.selected { color: var(--accent); box-shadow: var(--inset-sm); }
+.icon-sm { width: 14px; height: 14px; }
+
+/* 最大化/窗口态下顶栏常显逻辑不变，但把热区判定放宽并统一在 window 层 */

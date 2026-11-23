@@ -29,6 +29,7 @@
       <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 10V4h6M20 14v6h-6M4 4l6 6M20 20l-6-6"/></symbol>
       <symbol id="i-collapse" viewBox="0 0 24 24"><path d="M10 4v6H4M14 20v-6h6M10 10L4 4M14 14l6 6"/></symbol>
       <symbol id="i-disc" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l5 5L20 7"/></symbol>
       <symbol id="i-viz" viewBox="0 0 24 24"><path d="M4 14v4m4-9v9m4-14v14m4-8v8m4-4v4"/></symbol>
       <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
       <symbol id="i-max" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></symbol>
@@ -214,8 +215,10 @@
 
         <div class="np-top-right">
           <div class="np-bar-actions">
-            <button id="np-viz-style" class="btn btn-ghost" title="切换可视化样式"><svg class="icon"><use href="#i-viz"/></svg><span>样式：粘性面</span></button>
-            <button id="np-viz-btn" class="btn btn-ghost"><svg class="icon"><use href="#i-expand"/></svg><span>全屏</span></button>
+            <div class="viz-menu-wrap">
+              <button id="np-viz-menu-btn" class="btn btn-ghost" title="可视化样式与全屏"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span><svg class="icon icon-sm"><use href="#i-chevron"/></svg></button>
+              <div id="np-viz-menu" class="np-viz-menu" hidden></div>
+            </div>
             <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
             <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
             <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
