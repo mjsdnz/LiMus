@@ -1066,13 +1066,21 @@ document.addEventListener('keydown', (e) => {
     if (hideTimer) return;
     hideTimer = setTimeout(() => { hideTimer = null; layer.classList.remove('peek'); }, 160);
   };
+  const hoveringTopbar = (e) => !!(e.target.closest && (e.target.closest('#np-topbar') || e.target.closest('.np-viz-menu')));
   window.addEventListener('mousemove', (e) => {
     if (!isNowOpen()) return;
-    if (e.clientY <= 72) show();
-    else if (e.clientY > 130) scheduleHide();
-    else { clearTimeout(hideTimer); hideTimer = null; }   // 过渡带保持现状
+    // 悬停在顶栏或它弹出的菜单上 → 无论如何保持显示
+    // （菜单会延伸到 y>130 的区域，按纯坐标判定会把顶栏连同菜单一起藏掉）
+    if (hoveringTopbar(e) || e.clientY <= 72) { show(); return; }
+    const menu = $('np-viz-menu');
+    if (menu && !menu.hidden) return;                       // 菜单开着就不收
+    if (e.clientY > 140) scheduleHide();
   }, { passive: true });
-  document.addEventListener('mouseleave', scheduleHide);
+  document.addEventListener('mouseleave', () => {
+    const menu = $('np-viz-menu');
+    if (menu && !menu.hidden) return;
+    scheduleHide();
+  });
 })();
 
 $('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());
