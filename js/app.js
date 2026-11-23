@@ -1483,6 +1483,42 @@ $('topbar')?.addEventListener('dblclick', (e) => {
   if (e.target.closest('button, input, label, .segmented, .win-controls')) return;
   api.appWindow.toggleMaximize();
 });
+// 沉浸层：双击顶部拖动带切换最大化（与主界面同一套兜底逻辑；
+// Windows 把 app-region:drag 当非客户区，系统级双击不会触发，需自己处理）
+(() => {
+  // 拖动/双击挂在顶栏本身（它 z 更高压在拖动带上面），拖动带只做兜底
+  const targets = [document.querySelector('#np-topbar'), document.querySelector('.np-drag-strip')].filter(Boolean);
+  if (!targets.length || !api.appWindow?.dragStart) return;
+  const bind = (el) => {
+    let dragging = false, sx = 0, sy = 0, moved = false;
+    const onMove = (ev) => {
+      if (!dragging) return;
+      const dx = ev.screenX - sx, dy = ev.screenY - sy;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      if (moved) api.appWindow.dragMove(dx, dy);
+    };
+    const onUp = () => {
+      dragging = false;
+      api.appWindow.dragEnd();
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || e.target.closest('button, .np-viz-menu, .viz-menu-wrap')) return;
+      e.preventDefault();
+      dragging = true; moved = false; sx = e.screenX; sy = e.screenY;
+      api.appWindow.dragStart({});
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    el.addEventListener('dblclick', (e) => {
+      if (e.target.closest('button, .np-viz-menu, .viz-menu-wrap')) return;
+      api.appWindow.toggleMaximize();
+    });
+  };
+  targets.forEach(bind);
+})();
+
 api.appWindow?.onState?.((st) => {
   // 最大化时外壳圆角归零（否则四角会露出桌面）
   document.body.classList.toggle('is-maximized', !!st.maximized);

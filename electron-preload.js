@@ -56,6 +56,9 @@ contextBridge.exposeInMainWorld('biliAPI', {
     toggleMaximize: () => ipcRenderer.invoke('win-toggle-maximize'),
     close: () => ipcRenderer.invoke('win-close'),
     isMaximized: () => ipcRenderer.invoke('win-is-maximized'),
+    dragStart: (payload) => ipcRenderer.send('win-drag-start', payload),
+    dragMove: (dx, dy) => ipcRenderer.send('win-drag-move', { dx, dy }),
+    dragEnd: () => ipcRenderer.send('win-drag-end'),
     onState: (cb) => ipcRenderer.on('window-state', (_e, s) => cb(s)),
   },
 

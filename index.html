@@ -209,6 +209,10 @@
     <div class="np-glow" id="np-glow" aria-hidden="true"></div>
 
     <header class="np-bar">
+      <!-- 常驻拖动带：不显示任何东西，只负责拖动与双击最大化。
+           不能用"状态切换 app-region"（Windows 下不可靠），所以独立于顶栏常驻 -->
+      <div class="np-drag-strip" aria-hidden="true"></div>
+
       <!-- 顶部操作区：默认隐藏，鼠标移到窗口顶部时整体浮现 -->
       <div id="np-topbar" class="np-topbar" aria-hidden="true">
         <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>

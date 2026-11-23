@@ -936,3 +936,35 @@ html, body { background: var(--base); }
 .icon-sm { width: 14px; height: 14px; }
 
 /* 最大化/窗口态下顶栏常显逻辑不变，但把热区判定放宽并统一在 window 层 */
+
+/* ==========================================================================
+   沉浸层顶栏：拖动/双击最大化 + 按钮可点
+   --------------------------------------------------------------------------
+   Electron 规则（官方文档 Custom Window Interactions）：
+     · draggable 区域会吞掉全部指针事件，必须用 no-drag 把可交互元素排除
+     · 沉浸层叠在主 #topbar（drag 区）上方，那条 60px 带子原本会吞点击
+     · 沉浸层自身之前没有 drag 区 → 双击无法最大化、反而选中文本
+   ========================================================================== */
+#now-layer { user-select: none; }
+
+/* 常驻拖动带：固定在顶部，始终是 drag 区（与顶栏显隐无关） */
+.np-drag-strip {
+  position: absolute; left: 0; right: 0; top: 0; height: 60px;
+  z-index: 49;
+  -webkit-app-region: no-drag;   /* 拖动由 JS 手动实现，这样双击/选中才能被页面收到 */
+  cursor: default;
+}
+
+/* 顶栏里所有可交互元素必须 no-drag，否则拖动区会吞掉点击 */
+.np-topbar button,
+.np-topbar .btn,
+.np-topbar .np-winctl,
+.np-topbar .np-winctl .win-btn,
+.np-topbar .viz-menu-wrap,
+.np-viz-menu,
+.np-viz-menu .menu-item { -webkit-app-region: no-drag; }
+
+
+/* 全屏可视化层顶部也允许拖动 */
+.viz-full { user-select: none; }
+.viz-close { -webkit-app-region: no-drag; }

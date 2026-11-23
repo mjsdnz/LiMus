@@ -350,6 +350,21 @@ ipcMain.handle('win-toggle-maximize', () => {
 ipcMain.handle('win-close', () => { if (mainWindow) mainWindow.close(); });
 ipcMain.handle('win-is-maximized', () => !!(mainWindow && mainWindow.isMaximized()));
 
+// 手动拖动：渲染层在 mousedown 后把"指针相对屏幕的位移"发过来，主进程移动窗口。
+// 用于沉浸层顶栏——那里用 app-region:drag 会吞掉双击，需要自己处理双击最大化。
+let dragStart = null;
+ipcMain.on('win-drag-start', (_e, payload) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMaximized()) return;        // 最大化时不拖动（与系统行为一致：先还原再拖可后续加）
+  dragStart = { ...payload, bounds: mainWindow.getBounds() };
+});
+ipcMain.on('win-drag-move', (_e, { dx, dy }) => {
+  if (!dragStart || !mainWindow || mainWindow.isDestroyed()) return;
+  const b = dragStart.bounds;
+  mainWindow.setPosition(Math.round(b.x + dx), Math.round(b.y + dy));
+});
+ipcMain.on('win-drag-end', () => { dragStart = null; });
+
 ipcMain.handle('bili-login-open', () => { openLoginWindow(); return true; });
 
 ipcMain.handle('bili-logout', async () => {
