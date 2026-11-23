@@ -2,7 +2,7 @@
  * LiMus — Electron 主进程
  * 职责：窗口、配置持久化、B站 API 代理（渲染层禁止直连 bilibili，绕 CORS）、迷你浏览器。
  */
-const { app, BrowserWindow, ipcMain, session } = require('electron');
+const { app, BrowserWindow, ipcMain, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -170,8 +170,23 @@ function createWindow() {
       mainWindow.webContents.send('window-state', { maximized: mainWindow.isMaximized() });
     }
   };
-  mainWindow.on('maximize', pushWinState);
-  mainWindow.on('unmaximize', pushWinState);
+  // 无边框+透明窗口在 Windows 最大化时会被系统撑大并偏移（视觉与点击命中错位）。
+  // 最大化时强制对齐到工作区；还原时恢复用户之前的窗口大小。
+  let normalBounds = null;
+  mainWindow.on('maximize', () => {
+    try {
+      normalBounds = mainWindow.getNormalBounds();
+      const wa = screen.getPrimaryDisplay().workArea;
+      mainWindow.setBounds({ x: wa.x, y: wa.y, width: wa.width, height: wa.height });
+    } catch { /* 忽略 */ }
+    pushWinState();
+  });
+  mainWindow.on('unmaximize', () => {
+    try {
+      if (normalBounds) mainWindow.setBounds(normalBounds);
+    } catch { /* 忽略 */ }
+    pushWinState();
+  });
 }
 
 app.whenReady().then(() => {
