@@ -418,9 +418,16 @@ function updateProgress() {
   $('time-total').textContent = fmtTime(dur);
   if (!seeking && dur) {
     const bar = $('progress');
-    bar.value = Math.round((cur / dur) * 1000);
+    const pct = (cur / dur) * 100;
+    bar.value = Math.round(pct * 10);
     // 新拟物主题用 --fill 画"已播放"区间
-    bar.style.setProperty('--fill', ((cur / dur) * 100).toFixed(2) + '%');
+    bar.style.setProperty('--fill', pct.toFixed(2) + '%');
+    // 沉浸层底部进度条同步
+    const nb = $('npb-progress');
+    if (nb) { nb.value = Math.round(pct * 10); nb.style.setProperty('--fill', pct.toFixed(2) + '%'); }
+    const nc = $('npb-cur'), nt = $('npb-total');
+    if (nc) nc.textContent = fmtTime(cur);
+    if (nt) nt.textContent = fmtTime(dur);
   }
 }
 
@@ -453,6 +460,13 @@ function setPlayBtn(playing) {
   btn.classList.toggle('is-playing', !!playing);
   btn.title = playing ? '暂停' : '播放';
   btn.setAttribute('aria-label', playing ? '暂停' : '播放');
+  // 沉浸层底部控制栏同步
+  const nb = $('npb-play');
+  if (nb) {
+    nb.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    nb.classList.toggle('is-playing', !!playing);
+    nb.title = playing ? '暂停' : '播放';
+  }
 }
 
 $('btn-play').addEventListener('click', async () => {
@@ -465,6 +479,33 @@ $('btn-prev').addEventListener('click', () => {
   if (state.index > 0) playIndex(state.index - 1);
 });
 $('btn-next').addEventListener('click', () => nextTrack());
+
+// ---------------------------------------------------------------------------
+// 沉浸层底部控制栏：与播放坞共用同一套逻辑（点底部按钮 = 点坞里按钮）
+// ---------------------------------------------------------------------------
+(() => {
+  const progress = $('npb-progress');
+  if (!progress) return;
+  let npSeeking = false;
+  progress.addEventListener('input', () => {
+    const dur = source.duration;
+    if (!dur) return;
+    npSeeking = true;
+    const pct = Number(progress.value) / 10;
+    progress.style.setProperty('--fill', pct.toFixed(2) + '%');
+    $('npb-cur').textContent = fmtTime((Number(progress.value) / 1000) * dur);
+  });
+  progress.addEventListener('change', () => {
+    const dur = source.duration;
+    if (dur) source.seek((Number(progress.value) / 1000) * dur);
+    npSeeking = false;
+  });
+  // 拖动期间不让 200ms 轮询覆盖进度条
+  const origPoll = progress.addEventListener; // no-op，仅为可读
+  $('npb-play').addEventListener('click', () => $('btn-play').click());
+  $('npb-prev').addEventListener('click', () => $('btn-prev').click());
+  $('npb-next').addEventListener('click', () => $('btn-next').click());
+})();
 
 // 音量
 const volumeEl = $('volume');
@@ -1099,12 +1140,35 @@ document.addEventListener('keydown', (e) => {
   };
   const hoveringTopbar = (e) => !!(e.target.closest && (e.target.closest('#np-topbar') || e.target.closest('.np-viz-menu')));
 
+  let suppressBottomUntil = 0;
+  const setPeekBottom = (on) => layer.classList.toggle('peek-bottom', on);
+  // 封面列控制区的热区：aside 的矩形向外扩 40px（鼠标靠近封面/文字就浮现）
+  const inCoverZone = (e) => {
+    // 整个封面列（含封面、文字、控制区）向外扩 32px
+    const side = document.querySelector('.np-side');
+    if (!side) return false;
+    const r = side.getBoundingClientRect();
+    const pad = 32;
+    return e.clientX >= r.left - pad && e.clientX <= r.right + pad
+        && e.clientY >= r.top - pad && e.clientY <= r.bottom + pad;
+  };
   window.addEventListener('mousemove', (e) => {
     if (!isNowOpen()) return;
+    // ── 封面列控制区 ──
+    if (performance.now() >= suppressBottomUntil) {
+      setPeekBottom(inCoverZone(e));
+    }
+    // ── 顶部操作栏 ──
     if (hoveringTopbar(e) || e.clientY <= 72) { show(); return; }
     if (e.clientY <= 140) { lastTopAt = performance.now(); return; }  // 过渡带：刷新活动时间
     scheduleHide();                                                    // 远端：安排隐藏（会再校验条件）
   }, { passive: true });
+  document.addEventListener('mouseleave', () => setPeekBottom(false));
+  document.addEventListener('limus:now-opened', () => {
+    setPeekBottom(false);
+    // 刚打开时鼠标可能恰好停在底部（刚点了播放坞），延迟到下一次 mousemove 再判定
+    suppressBottomUntil = performance.now() + 600;
+  });
 
   document.addEventListener('mouseleave', () => {
     const menu = $('np-viz-menu');

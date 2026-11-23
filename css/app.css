@@ -1027,9 +1027,10 @@ html, body { background: var(--base); }
   justify-items: start;
   height: 100%;
   min-height: 0;
+  position: relative;   /* 底栏绝对定位的锚点 */
 }
 #np-cover { grid-row: 2; align-self: end; width: 100%; }
-.np-meta { grid-row: 3; align-self: start; padding-top: var(--s1); min-width: 0; }
+.np-meta { grid-row: 3; align-self: start; padding-top: var(--s1); min-width: 0; width: 100%; }
 .np-meta > * { margin-top: 6px; }
 .np-meta > :first-child { margin-top: 0; }
 
@@ -1042,3 +1043,84 @@ html, body { background: var(--base); }
   .lyric-line { font-size: 20px; }
   .lyrics-scroll { height: min(60vh, 760px); padding-top: calc(min(30vh, 380px) - 1.2em); }
 }
+
+
+/* ================= 封面列下方控制区（悬停浮现） ================= */
+.np-meta { position: relative; }
+.np-bottombar {
+  /* 锚定在文字区（.np-meta）下方，不参与 grid 行高 → 不会把封面顶上去 */
+  position: absolute;
+  left: 0; right: 0; top: calc(100% + var(--s2));
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding-top: var(--s2);
+  opacity: 0; pointer-events: none; transform: translateY(6px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+#now-layer.peek-bottom .np-bottombar { opacity: 1; pointer-events: auto; transform: none; }
+.npb-progress { display: flex; align-items: center; gap: 8px; width: 100%; }
+.npb-progress span { flex: none; min-width: 34px; font-size: 11px; font-weight: var(--fw-medium); color: var(--text-3); font-variant-numeric: tabular-nums; }
+#npb-cur { text-align: right; }
+#npb-progress { flex: 1; min-width: 0; }
+#npb-progress::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 0%), var(--base) var(--fill, 0%));
+}
+.npb-controls { display: flex; align-items: center; gap: 12px; }
+.npb-controls .icon-btn { width: 36px; height: 36px; }
+.npb-controls .icon-btn-primary { width: 46px; height: 46px; }
+
+/* 沉浸层视觉居中（不用魔法数字）
+   ---------------------------------------------------------------
+   aside 用 grid 三行：[1fr] 封面 [auto 文字] [1fr]
+   上下两个弹性占位自动等高 → 封面图永远落在 aside 的中线上，
+   任何窗口尺寸都对。之前写死 118px 占位只在特定高度凑巧对，
+   最大化时反而把整块内容顶到了底部。 */
+.np-side {
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  grid-template-columns: 100%;
+  justify-items: start;
+  height: 100%;
+  min-height: 0;
+  position: relative;   /* 底栏绝对定位的锚点 */
+}
+#np-cover { grid-row: 2; align-self: end; width: 100%; }
+.np-meta { grid-row: 3; align-self: start; padding-top: var(--s1); min-width: 0; width: 100%; }
+.np-meta > * { margin-top: 6px; }
+.np-meta > :first-child { margin-top: 0; }
+
+/* 最大化/大屏：封面与歌词随视口放大，避免小内容漂在大空白里 */
+@media (min-height: 1000px) {
+  .np-grid { grid-template-columns: clamp(300px, 22vw, 420px) minmax(0, 1fr); gap: clamp(48px, 5vw, 96px); }
+  #np-title { font-size: 32px; }
+  #np-artist { font-size: 17px; }
+  #lyrics-current, .lyric-line.active { font-size: 38px; }
+  .lyric-line { font-size: 20px; }
+  .lyrics-scroll { height: min(60vh, 760px); padding-top: calc(min(30vh, 380px) - 1.2em); }
+}
+
+/* ================= 沉浸层底部控制栏（移动到底部浮现） ================= */
+.np-drag-strip-bottom { top: auto; bottom: 0; height: 120px; }
+.np-bottombar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 51;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 0 var(--s4) var(--s3);
+  opacity: 0; pointer-events: none; transform: translateY(10px);
+  transition: opacity var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
+}
+.np-bottombar::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(0deg, rgba(224, 229, 236, 0.92), transparent);
+  pointer-events: none;
+}
+#now-layer.peek-bottom .np-bottombar { opacity: 1; pointer-events: auto; transform: none; }
+
+.npb-progress { display: flex; align-items: center; gap: 12px; width: min(720px, 90%); }
+.npb-progress span { flex: none; min-width: 40px; font-size: 11px; font-weight: var(--fw-medium); color: var(--text-3); font-variant-numeric: tabular-nums; }
+#npb-cur { text-align: right; }
+#npb-progress { flex: 1; }
+#npb-progress::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--accent) 0%, var(--accent) var(--fill, 0%), var(--base) var(--fill, 0%));
+}
+.npb-controls { display: flex; align-items: center; gap: 14px; }
+.npb-vol { margin-left: var(--s2); }
+.np-bottombar button, .np-bottombar input, .np-bottombar .volume-wrap { -webkit-app-region: no-drag; }
