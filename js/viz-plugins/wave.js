@@ -5,7 +5,7 @@
  * 再用 accent 描主线，形成凸起的浮雕感；低透明填充只做氛围。
  */
 
-import { PALETTE, rgba, rmsAlpha, smoothPath } from './theme.js';
+import { PALETTE, rgba, rmsAlpha, monotonePath } from './theme.js';
 
 export default {
   name: 'wave',
@@ -39,7 +39,7 @@ export default {
 
     // 氛围填充（曲线与自身镜像之间，极淡）
     ctx.beginPath();
-    smoothPath(ctx, pts);
+    monotonePath(ctx, pts);
     for (let i = pts.length - 1; i >= 0; i--) ctx.lineTo(pts[i].x, mid + (mid - pts[i].y));
     ctx.closePath();
     ctx.fillStyle = rgba(PALETTE.blue, 0.08);
@@ -48,7 +48,7 @@ export default {
     // 浮雕：右下暗影 → 左上高光 → accent 主线
     const draw = (dy, style, lw) => {
       ctx.beginPath();
-      smoothPath(ctx, pts.map((p) => ({ x: p.x, y: p.y + dy })));
+      monotonePath(ctx, pts.map((p) => ({ x: p.x, y: p.y + dy })));
       ctx.strokeStyle = style;
       ctx.lineWidth = lw;
       ctx.stroke();

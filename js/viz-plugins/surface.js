@@ -29,7 +29,7 @@ function fieldAt(x, w, levels, reverse) {
   const n = levels.length;
   if (!n) return 0;
   const cell = w / n;
-  const sigma = cell * 1.8;
+  const sigma = cell * 1.45;
   const R = Math.ceil(3 * sigma / cell);            // 3σ 截断
   const u = x / cell - 0.5;                          // 连续频段坐标
   let sum = 0, wsum = 0;
@@ -81,16 +81,16 @@ export default {
       S.init = true;
     }
     for (let i = 0; i < n; i++) {
-      smoothValues[i] = lerp(smoothValues[i], spectral(bars[i] || 0, i), 0.22);
+      smoothValues[i] = lerp(smoothValues[i], spectral(bars[i] || 0, i), 0.38);
     }
     if (S.levels.length !== n) S.levels = smoothValues.slice();
-    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.28);
+    for (let i = 0; i < n; i++) S.levels[i] = lerp(S.levels[i], smoothValues[i], 0.45);
 
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
     const step = Math.max(4, w / 160);
 
     const floorBase = h / 3;      // 上块地面基准线
-    const amp = h * 0.30;         // 起伏幅度（加大）
+    const amp = h * 0.34;         // 起伏幅度
     const botPlane = h * 0.74;    // 下块顶边（比 2/3 略低一些）
 
     // 上块地面：正序频谱，响的时候向上抬（左高右低）

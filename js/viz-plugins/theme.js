@@ -224,3 +224,36 @@ export function monotonePath(ctx, pts) {
     ctx.bezierCurveTo(p1.x + dx, p1.y + dx * m[i], p2.x - dx, p2.y - dx * m[i + 1], p2.x, p2.y);
   }
 }
+
+
+/**
+ * 频谱融合（高斯核 + 镜像填充边界）—— 各插件共用
+ *
+ * 把 n 个离散频段铺成连续高度场：相邻频段按高斯权重融合，形成"联动"；
+ * 画布两端只取真实频段并归一化权重（镜像填充），无分段补偿、无折角。
+ * 3σ 截断，复杂度 O(R) 而非 O(n)。
+ *
+ * @param {number} x        画布 x 坐标
+ * @param {number} w        画布宽
+ * @param {number[]} levels 频段能量 0..1
+ * @param {object}  [opt]   { reverse: 左右镜像, sigma: 核宽（频段为单位，默认 1.45） }
+ */
+export function smoothField(x, w, levels, opt = {}) {
+  const n = levels.length;
+  if (!n) return 0;
+  const { reverse = false, sigmaCells = 1.45 } = opt;
+  const cell = w / n;
+  const sigma = cell * sigmaCells;
+  const R = Math.ceil(3 * sigma / cell);
+  const u = x / cell - 0.5;
+  let sum = 0, wsum = 0;
+  for (let k = -R; k <= R; k++) {
+    const j = Math.round(u) + k;
+    if (j < 0 || j >= n) continue;
+    const d = (u - j) * cell / sigma;
+    const g = Math.exp(-0.5 * d * d);
+    sum += levels[reverse ? n - 1 - j : j] * g;
+    wsum += g;
+  }
+  return wsum ? sum / wsum : 0;
+}

@@ -6,7 +6,7 @@
  * 凹槽 + 凸起的对比就是新拟物本身，因此不再使用彩色渐变柱。
  */
 
-import { NEU, neuGroove, neuRaised, rmsAlpha } from './theme.js';
+import { NEU, neuGroove, neuRaised, rmsAlpha, smoothField } from './theme.js';
 
 const peaks = [];
 
@@ -21,6 +21,10 @@ export default {
     const { smoothValues, lerp } = opts;
 
     for (let i = 0; i < n; i++) smoothValues[i] = lerp(smoothValues[i], bars[i] || 0, 0.25);
+    // 相邻柱融合：每根柱的高度取自身与邻柱的高斯加权和（镜像填充边界），
+    // 相邻峰联动起伏，而不是各自独立跳动
+    const fused = new Array(n);
+    for (let i = 0; i < n; i++) fused[i] = smoothField(((i + 0.5) / n) * w, w, smoothValues, { sigmaCells: 0.9 });
     const alpha = rmsAlpha(mode, rms, opts.extSmoothRms, lerp);
 
     const padX = 16, padTop = 28, padBottom = 32;
@@ -38,7 +42,7 @@ export default {
 
     for (let i = 0; i < n; i++) {
       const x = padX + i * step + (step - barW) / 2;
-      const v = Math.max(0, Math.min(1, smoothValues[i]));
+      const v = Math.max(0, Math.min(1, fused[i]));
 
       // 凹槽（整条轨道）
       neuGroove(ctx, x, padTop, barW, usableH, r);

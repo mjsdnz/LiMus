@@ -616,7 +616,7 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: inset 2px 2px 4px
   grid-template-columns: 300px minmax(0, 1fr);
   gap: var(--s5);
   align-items: center;
-  padding: 0 var(--s4) var(--s3);
+  padding: 0 var(--s4);      /* 上下对称内边距，让内容真正垂直居中 */
 }
 .np-side { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; min-width: 0; }
 #np-cover {
@@ -719,12 +719,13 @@ input[type="range"]:active::-webkit-slider-thumb { box-shadow: inset 2px 2px 4px
 /* 歌词：整份滚动 + 当前行高亮 */
 .lyrics-scroll {
   position: relative;
-  max-height: calc(100vh - 320px);
-  min-height: 220px;
+  /* 高度锁定为视口内的固定带，上下留白用固定 px（原来 40% 相对宽度，
+     在宽屏上会撑出几百像素、把同一行的封面一起压低） */
+  height: min(56vh, 420px);
   overflow: hidden;                 /* 只用脚本滚动，隐藏原生滚动条 */
   display: flex; flex-direction: column;
   gap: 10px;
-  padding: 40% 8px;
+  padding: 50% 8px;                 /* 上下各留半个容器高，保证首行/末行都能滚到正中 */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 18%, #000 82%, transparent 100%);
   scroll-behavior: smooth;
@@ -1003,3 +1004,19 @@ html, body { background: var(--base); }
 .qd-row:hover .qd-remove { opacity: 1; }
 .qd-remove:hover { color: var(--coral); }
 .qd-remove .icon { width: 12px; height: 12px; }
+
+
+/* 沉浸层：内容垂直居中（之前 padding-bottom 多出一截，整体偏下） */
+
+
+
+/* 沉浸层视觉居中
+   ---------------------------------------------------------------
+   aside 块整体居中，但封面图下面还有 标题/歌手/徽标 ≈ 110px 文字，
+   视觉重心（深色大方块）就偏上了。在 aside 顶部补一个与文字区等高的占位，
+   让"封面图"本身落在视口中线上；歌词带高度固定，自然也是居中的。 */
+.np-side::before {
+  content: "";
+  /* 与封面下方文字区高度对齐（标题两行 + 歌手 + 徽标 + 间距） */
+  height: 118px;
+}
