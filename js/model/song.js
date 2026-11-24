@@ -173,6 +173,9 @@ export class SongQueue {
     if (!Array.isArray(arr)) return q;
     for (const raw of arr) {
       const song = new Song(raw.sources?.[0] || raw);
+      // key 必须沿用存下来的：Song 构造时是从音源算 key 的，而音源上没有平台 id，
+      // 会把已经匹配好的 "qq:…" / "netease:…" 退回 "raw:…"，之后同一首歌就对不上、重复入队
+      if (raw.key) song.key = raw.key;
       if (raw.sources?.length) {
         song.sources = raw.sources.slice();
         song.activeSource = Math.min(raw.activeSource || 0, song.sources.length - 1);

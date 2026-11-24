@@ -75,6 +75,7 @@ function restoreQueue() {
       const q = SongQueue.fromJSON(queue);
       state.queue = q.items;
       state.index = Math.min(Math.max(0, index), Math.max(0, state.queue.length - 1));
+      dedupeQueue();     // 旧版本可能存进了重复条目，启动时合并掉
       updatePlaylistView();
     }
   } catch (e) { /* 损坏则忽略 */ }
@@ -408,8 +409,11 @@ async function startTrack(track) {
   // 队列去重按「歌」而不是「视频」：
   // 同一首歌在 B 站有很多视频（不同 UP / MV / 完整版），它们应该合并成一条，
   // 各自作为这首歌的「音源」备选，而不是在队列里各占一行。
-  const songKey = Song.keyOf(track);
-  const existingIdx = state.queue.findIndex((t) => (t.key || Song.keyOf(t)) === songKey);
+  // 已经是队列里那个对象（从队列/抽屉里重播）：直接就是它，不必再按 key 找。
+  // key 在后台匹配后可能变（raw:… → qq:…），只按 key 找会找不到自己，当成新歌再插一条。
+  const songKey = track instanceof Song ? track.key : Song.keyOf(track);
+  let existingIdx = state.queue.indexOf(track);
+  if (existingIdx < 0) existingIdx = state.queue.findIndex((t) => (t.key || Song.keyOf(t)) === songKey);
   if (existingIdx >= 0) {
     let song = state.queue[existingIdx];
     if (!(song instanceof Song)) {
@@ -482,6 +486,13 @@ async function startTrack(track) {
       track.netSongId = matched.netSongId || null;
       track.qqSongMid = matched.qqSongMid || null;
       track.songSource = matched.songSource || null;
+      // 有了平台身份就升级 key（raw:… → qq:… / netease:…），这样之后从平台搜到同一首能合并进来。
+      // 升级后队列里可能已有同 key 的条目，合并掉。
+      if (track instanceof Song && track.key !== Song.keyOf(track)) {
+        track.key = Song.keyOf(track);
+        saveQueue();                                             // 升级后的 key 落盘，重启才不会退回 raw
+        if (dedupeQueue()) { updatePlaylistView(); saveQueue(); }
+      }
       // 网易云搜索接口已经不返回专辑封面了，匹配到 id 后补一次详情
       if (!track.coverNet && track.netSongId) {
         const d = await api.netSongDetail(track.netSongId).catch(() => null);
@@ -1936,6 +1947,34 @@ function queueNext(track) {
   updatePlaylistView();
   saveQueue();
   toast('已加入下一首');
+}
+
+/**
+ * 合并队列里同 key 的条目（保留首次出现的位置，音源并进去）。
+ * 旧版本的 key 不一致问题会留下重复条目，这里统一收拾。返回是否有改动。
+ */
+function dedupeQueue() {
+  const first = new Map();
+  const merged = new Map();     // 被并掉的条目 → 并进了哪一条
+  const before = state.queue[state.index];
+  const out = [];
+  for (const song of state.queue) {
+    const key = song.key || Song.keyOf(song);
+    const keep = first.get(key);
+    if (keep) {
+      for (const src of song.sources || []) keep.addSource(src);   // addSource 自己按 bvid 去重
+      merged.set(song, keep);
+    } else {
+      first.set(key, song);
+      out.push(song);
+    }
+  }
+  if (out.length === state.queue.length) return false;
+  state.queue = out;
+  // 当前曲跟着走：正播的那条被并掉了，就指向并进去的那一条
+  const cur = merged.get(before) || before;
+  state.index = Math.max(0, out.indexOf(cur));
+  return true;
 }
 
 /** 从队列移除（当前播放项移除后自动播放下一个） */
