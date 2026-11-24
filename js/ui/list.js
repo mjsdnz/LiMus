@@ -87,7 +87,9 @@ export class List {
       this.container.appendChild(el);
       return el;
     });
+    // 新数据：越界就夹住，没有选中就默认选第一行（键盘一进来就能用）
     if (this.selectedIndex >= this.items.length) this.selectedIndex = this.items.length - 1;
+    if (this.selectedIndex < 0 && this.items.length) this.selectedIndex = 0;
     this._paint();
     return this;
   }

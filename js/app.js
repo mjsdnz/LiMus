@@ -1060,12 +1060,15 @@ function renderLocalFavs() {
       '<div class="empty-tip">本地收藏是空的<br/>在结果行或播放中点右侧 ♥ 收藏（只存本机，不影响 B 站收藏夹）</div>');
     return;
   }
-  state.localFavs.forEach((t) => {
+  const listEl = document.createElement('div');
+  listEl.className = 'result-list';
+  wrap.appendChild(listEl);
+
+  const tracks = state.localFavs.map((t) => {
     const track = makeTrackFromSearch({
       bvid: t.bvid, cid: t.cid, title: t.rawTitle || t.title,
       upName: t.upName, pic: t.coverBili, durationSec: t.duration,
     });
-    // 用收藏里的规范化元数据覆盖解析结果
     track.title = t.title || track.title;
     track.artistText = t.artistText || track.artistText;
     track.coverNet = t.coverNet || '';
@@ -1074,29 +1077,47 @@ function renderLocalFavs() {
     track.netSongId = t.netSongId || null;
     track.qqSongMid = t.qqSongMid || null;
     track.songSource = t.songSource || null;
-
-    const row = document.createElement('div');
-    row.className = 'result-row';
-    row.dataset.bvid = track.bvid;
-    row.innerHTML = `
-      <img class="result-cover" alt="" />
-      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
-        <div class="result-up">${esc(track.artistText)}</div></div>
-      <span class="result-dur">${fmtTime(track.duration)}</span>
-      ${badgeHtml(track.confidence)}
-      <button class="row-fav" title="从本地收藏移除"><svg class="icon" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
-      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
-    applyCoverImg(row.querySelector('.result-cover'), track);
-    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
-    row.querySelector('.row-fav').addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await api.localFavs.remove(track.bvid);
-      toast('已从本地收藏移除');
-      loadFavsView();
-    });
-    row.addEventListener('dblclick', () => startTrack(track));
-    wrap.appendChild(row);
+    return track;
   });
+
+  const list = new List({
+    container: listEl,
+    renderItem: (track) => {
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      row.dataset.bvid = track.bvid;
+
+      const img = document.createElement('img');
+      img.className = 'result-cover';
+      img.alt = '';
+      row.appendChild(img);
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      new TextBox({ text: track.title, fontSize: 17, className: 'result-title' }).appendTo(main);
+      new TextBox({ text: track.artistText || '', fontSize: 12.5, className: 'result-up' }).appendTo(main);
+      row.appendChild(main);
+
+      row.insertAdjacentHTML('beforeend', `
+        <span class="result-dur">${fmtTime(track.duration)}</span>
+        ${badgeHtml(track.confidence)}
+        <button class="row-fav" title="从本地收藏移除"><svg class="icon" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+        <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`);
+
+      applyCoverImg(img, track);
+      row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
+      row.querySelector('.row-fav').addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await api.localFavs.remove(track.bvid);
+        toast('已从本地收藏移除');
+        loadFavsView();
+      });
+      return row;
+    },
+    onActivate: (track) => startTrack(track),
+  });
+  list.setItems(tracks);
+  state.currentList = list;
 }
 
 // ---- B 站收藏夹（在线，只读）----
@@ -1827,8 +1848,18 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 // 播放中页面渲染 + 右键菜单
 // ---------------------------------------------------------------------------
 /** 把当前曲目画到「播放中」页面 */
+function refreshSourceBtn() {
+  const btn = $('src-btn');
+  if (!btn) return;
+  const song = state.queue[state.index];
+  const n = song?.sources ? song.sources.length : 1;
+  btn.textContent = n > 1 ? `音源 ${song.activeSource + 1}/${n}` : '音源';
+  btn.disabled = !song;
+  btn.onclick = (e) => { e.stopPropagation(); if (song) openSourcePicker(song); };
+}
+
 function paintNowPlaying(track) {
-  setTimeout(updateMarquee, 0);
+  refreshSourceBtn();
   if (track) setStatusBar(track.title + ' — ' + (track.artistText || ''));
   if (!track) return;
   applyCoverImg($('np-cover'), track);
@@ -1929,40 +1960,69 @@ function trackMenuItems(track, opts = {}) {
 // 侧边队列抽屉
 // ---------------------------------------------------------------------------
 function renderQueueDrawer() {
-  const list = $('qd-list');
-  if (!list) return;
+  const listEl = $('qd-list');
+  if (!listEl) return;
   $('qd-count').textContent = `${state.index + 1}/${state.queue.length}`;
   if (!state.queue.length) {
-    list.innerHTML = '<div class="empty-tip">队列是空的<br/>去搜索歌曲，或在 B站浏览器里点「收听此视频」</div>';
+    listEl.innerHTML = '<div class="empty-tip">队列是空的</div>';
     return;
   }
-  list.innerHTML = state.queue.map((t, i) => {
-    const cur = i === state.index;
-    const n = t.sources ? t.sources.length : 1;
-    return `<div class="qd-row${cur ? ' playing' : ''}" data-i="${i}">
-      <img class="qd-cover" src="${esc(t.coverNet || t.coverBili || '')}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="qd-main">
-        <div class="qd-title">${esc(t.title)}</div>
-        <div class="qd-sub">${esc(t.artistText || '')}${n > 1 ? ` · ${n} 个音源` : ''}</div>
-      </div>
-      <span class="qd-dur">${fmtTime(t.duration || 0)}</span>
-      <button class="qd-remove" title="移除" data-remove="${i}"><svg class="icon"><use href="#i-close"/></svg></button>
-    </div>`;
-  }).join('');
+  const queueList = new List({
+    container: listEl,
+    renderItem: (song, i) => {
+      const row = document.createElement('div');
+      row.className = 'qd-row';
+      row.dataset.i = String(i);
 
-  // 右键：变更音源 / 移除
-  list.querySelectorAll('.qd-row').forEach((row) => {
-    row.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      const i = Number(row.dataset.i);
-      const song = state.queue[i];
-      if (!song) return;
+      const img = document.createElement('img');
+      img.className = 'qd-cover';
+      img.alt = '';
+      img.src = song.coverNet || song.coverBili || '';
+      img.onerror = () => { img.style.visibility = 'hidden'; };
+      row.appendChild(img);
+
+      const main = document.createElement('div');
+      main.className = 'qd-main';
+      new TextBox({ text: song.title, fontSize: 13, className: 'qd-title' }).appendTo(main);
+      const n = song.sources ? song.sources.length : 1;
+      new TextBox({
+        text: `${song.artistText || ''}${n > 1 ? ` · ${n} 个音源` : ''}`,
+        fontSize: 11,
+        className: 'qd-sub',
+      }).appendTo(main);
+      row.appendChild(main);
+
+      row.insertAdjacentHTML('beforeend', `
+        <span class="qd-dur">${fmtTime(song.duration || 0)}</span>
+        <button class="qd-src" title="变更音源"><svg class="icon"><use href="#i-search"/></svg></button>
+        <button class="qd-remove" title="移除"><svg class="icon"><use href="#i-close"/></svg></button>`);
+
+      row.querySelector('.qd-src').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSourcePicker(song);
+      });
+      row.querySelector('.qd-remove').addEventListener('click', (e) => {
+        e.stopPropagation();
+        removeFromQueue(i);
+        renderQueueDrawer();
+      });
+      return row;
+    },
+    onActivate: (song) => {
+      const i = state.queue.indexOf(song);
+      if (i >= 0) { state.index = i; startTrack(song); }
+      toggleQueueDrawer(false);
+    },
+    onContextMenu: (song, i, e) => {
       showContextMenu(e.clientX, e.clientY, [
         { label: '变更音源', icon: 'i-search', action: () => openSourcePicker(song) },
-        { label: '从此队列移除', icon: 'i-close', danger: true, action: () => removeFromQueue(i) },
+        { label: '从此队列移除', icon: 'i-close', danger: true, action: () => { removeFromQueue(i); renderQueueDrawer(); } },
       ]);
-    });
+    },
   });
+  queueList.setItems(state.queue);
+  queueList.setActive(state.index);
+  state.queueList = queueList;
 }
 
 function toggleQueueDrawer(force) {
@@ -1975,19 +2035,7 @@ function toggleQueueDrawer(force) {
 }
 
 $('qd-close')?.addEventListener('click', () => toggleQueueDrawer(false));
-$('qd-list')?.addEventListener('click', (e) => {
-  const rm = e.target.closest('[data-remove]');
-  if (rm) {
-    removeFromQueue(Number(rm.dataset.remove));
-    renderQueueDrawer();
-    return;
-  }
-  const row = e.target.closest('.qd-row');
-  if (row) {
-    state.index = Number(row.dataset.i);
-    startTrack(state.queue[state.index]);
-  }
-});
+// 队列抽屉的点击/右键已由 List 类接管
 // 队列变化时若抽屉开着就刷新
 const _origRemoveFromQueue = removeFromQueue;
 // 点击抽屉外部关闭

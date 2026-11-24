@@ -1053,3 +1053,26 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
   outline: none;
   background: transparent;
 }
+
+/* 队列行：hover 才出现的「变更音源」按钮 */
+.qd-src {
+  width: 18px; height: 18px; flex: none;
+  display: grid; place-items: center;
+  color: var(--fg-dim); opacity: 0;
+  border: none;
+}
+.qd-row:hover .qd-src { opacity: 1; }
+.qd-src:hover { color: var(--accent); }
+.qd-src .icon { width: 10px; height: 10px; }
+.qd-row.playing .qd-src { color: var(--bg-2); }
+
+/* 正在播放面板：音源切换按钮 */
+.src-btn {
+  align-self: flex-start;
+  height: 20px; padding: 0 8px;
+  border: 1px solid var(--line);
+  color: var(--fg-dim); font-size: 11.5px;
+  white-space: nowrap;
+}
+.src-btn:hover:not(:disabled) { color: var(--bg); background: var(--fg); border-color: var(--fg); }
+.src-btn:disabled { opacity: 0.4; cursor: default; }
