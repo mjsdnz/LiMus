@@ -199,25 +199,76 @@ function startSpec() {
 }
 
 // ---------------------------------------------------------------------------
-// 底部「队列」面板摘要
+// 底部「队列」面板：状态行 + 紧凑的队列本身
 // ---------------------------------------------------------------------------
+// 以前这里只有一行「当前曲 / 下一曲」：当前曲和播放面板重复，下一首没有就什么都不显示，
+// 面板 115px 高只用了 19px。现在直接把队列放进来：序号 / 歌名 / 时长，当前曲反色。
 function updateQueueLine() {
   const el = $('queue-line');
   if (!el) return;
-  if (!state.queue.length) {
-    el.innerHTML = '<span>空</span>';
-  } else {
-    const clip = (t, n) => { const s = String(t || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
-    const cur = state.queue[state.index];
-    const next = state.queue[state.index + 1];
-    let html = cur ? `<b>${esc(clip(cur.title, 18))}</b>` : '<span>—</span>';
-    if (next) html += `<span class="sep">/</span><span>${esc(clip(next.title, 14))}</span>`;
-    el.innerHTML = html;
+
+  if (!state.queuePaneList) {
+    el.innerHTML = `
+      <div class="ql-head">
+        <span class="ql-stat"></span>
+        <button class="ql-open" title="展开完整队列（→）"><svg class="icon"><use href="#i-chevron"/></svg>全部</button>
+      </div>
+      <div class="ql-rows list-scroll"></div>`;
+    const openBtn = el.querySelector('.ql-open');
+    // stopPropagation：否则冒泡到 document 的「点外部关闭」，同一次点击里抽屉刚开又被关
+    openBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleQueueDrawer(true); });
+
+    state.queuePaneList = new List({
+      container: el.querySelector('.ql-rows'),
+      renderItem: (song, i) => {
+        const row = document.createElement('div');
+        row.className = 'ql-row';
+        row.dataset.i = String(i);
+        const idx = document.createElement('span');
+        idx.className = 'ql-idx';
+        idx.textContent = String(i + 1).padStart(2, '0');
+        row.appendChild(idx);
+        new TextBox({ text: song.title, fontSize: 13, className: 'ql-title' }).appendTo(row);
+        const dur = document.createElement('span');
+        dur.className = 'ql-dur';
+        dur.textContent = fmtTime(song.duration || 0);
+        row.appendChild(dur);
+        return row;
+      },
+      onActivate: (song) => {
+        const i = state.queue.indexOf(song);
+        if (i >= 0) { state.index = i; startTrack(song); }
+      },
+      onContextMenu: (song, i, e) => {
+        showContextMenu(e.clientX, e.clientY, [
+          { label: '变更音源', icon: 'i-search', action: () => openSourcePicker(song) },
+          { label: '从此队列移除', icon: 'i-close', danger: true, action: () => removeFromQueue(i) },
+        ]);
+      },
+    });
   }
-  // 点队列这一整条就是打开抽屉（不再单独做一个小按钮）
-  // stopPropagation：否则这个点击冒泡到 document 的「点外部关闭」，
-  // 同一次点击里刚打开又被关掉
-  el.onclick = (e) => { e.stopPropagation(); toggleQueueDrawer(true); };
+
+  const list = state.queuePaneList;
+  list.setItems(state.queue);
+  const cur = state.index >= 0 && state.index < state.queue.length ? state.index : -1;
+  list.setSelected(cur, { scroll: false });
+  list.setActive(cur);
+
+  // 状态行：几首 · 总时长
+  const total = state.queue.reduce((s, song) => s + (Number(song.duration) || 0), 0);
+  const stat = el.querySelector('.ql-stat');
+  if (stat) {
+    stat.textContent = state.queue.length ? `${state.queue.length} 首 · ${fmtTime(total)}` : '';
+  }
+  if (!state.queue.length) {
+    list.container.innerHTML = '<div class="ql-empty">队列是空的 — 去搜索或收藏里 ENTER 播放</div>';
+  } else if (cur >= 0) {
+    list.scrollIntoView(cur);
+  }
+
+  // 抽屉开着时同步刷新它的当前曲标记
+  if ($('queue-drawer')?.classList.contains('open')) renderQueueDrawer();
+  paintFocus();
 }
 
 // ---------------------------------------------------------------------------
@@ -2040,7 +2091,7 @@ const PANE_HINTS = {
   nav:     '↑↓ 视图   ENTER 进入',
   content: '↑↓ 选行   ENTER 播放   ← 回导航   ESC 升层',
   now:     'ENTER 进入沉浸式   ←→ 切歌   ↑↓ 音量   ESC 升层',
-  queue:   'ENTER 打开队列   ← 回播放   ESC 升层',
+  queue:   '↑↓ 选曲   ENTER 播放   → 展开队列   ← 回内容   ESC 升层',
 };
 
 let paneIdx = 0;
@@ -2087,6 +2138,8 @@ function paintFocus() {
     list.container.classList.toggle('focused', name === 'content');
     rowIdx = list.selectedIndex;
   }
+  // 底部队列面板是独立的一张表，焦点进「队列」区时才显示它的光标
+  state.queuePaneList?.container.classList.toggle('focused', name === 'queue');
   updateStatusBar(name);
 }
 
@@ -2189,9 +2242,14 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // ---- 元素层：队列 ----
+  // ---- 元素层：队列（和其它列表同一套：↑↓ 选曲，ENTER 播放）----
   if (pane === 'queue') {
-    if (e.key === 'Enter') { e.preventDefault(); toggleQueueDrawer(true); }
+    const list = state.queuePaneList;
+    if (!list) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); list.activate(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); toggleQueueDrawer(true); }   // 抽屉从右边滑出
     else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('content'); }
     return;
   }

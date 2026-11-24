@@ -30,6 +30,8 @@ export class TextBox {
     this.scrollDuration = opts.duration || 7;
     this._overflow = 0;
     this._raf = null;
+    this._anim = null;     // 当前这一轮滚动动画（Web Animations）
+    this._travel = 0;     // 这一轮滚动的像素数
 
     this.el = document.createElement('div');
     this.el.className = 'text-box' + (opts.className ? ' ' + opts.className : '');
@@ -75,27 +77,49 @@ export class TextBox {
     return this;
   }
 
-  /** 量溢出量，给 CSS 变量 --md（滚动距离） */
+  /** 量溢出量，给 CSS 变量 --md（滚动距离），并按时间轴驱动滚动 */
   _measure() {
-    // 先清掉动画量，避免读到被 transform 影响后的值
     this.el.style.removeProperty('--md');
     this.el.classList.remove('scrolling');
     this._overflow = 0;
 
-    if (!this.selected) return;          // 非选中就是省略号，不需要量
+    if (!this.selected) { this._stop(); return; }   // 非选中就是省略号，不需要量
 
-    // 强制 reflow 后再量
     const overflow = this.inner.scrollWidth - this.el.clientWidth;
-    if (overflow <= 4) return;           // 没溢出，不滚动
+    if (overflow <= 4) { this._stop(); return; }    // 没溢出，不滚动
 
     this._overflow = overflow;
-    this.el.style.setProperty('--md', `-${overflow + 10}px`);
-    // 恒定速度：滚多快只跟像素数有关，长文本不会变慢
-    const PX_PER_SEC = 42;
     const travel = overflow + 10;
-    const duration = Math.max(4, travel / PX_PER_SEC + 3.2);   // +3.2s 尾部停顿（滚到头后多等一会儿）
-    this.el.style.setProperty('--dur', duration.toFixed(2) + 's');
+    this.el.style.setProperty('--md', `-${travel}px`);
     this.el.classList.add('scrolling');
+
+    // 溢出量没变就让当前这一轮继续滚，不要每次重新量都从头播放
+    if (this._anim && this._travel === travel) return;
+    this._stop();
+
+    // 一轮的时间轴（秒）：  开头停 → 匀速滚 → 尾部停 → 瞬跳回开头
+    // 用 Web Animations 而不是 CSS keyframes：keyframes 的百分比写不了变量，
+    // 而停顿必须是恒定时长、滚动距离却随文字长短变化。
+    const PX_PER_SEC = 42;
+    const HEAD_PAUSE = 1.2;    // 跳回开头后先停一下，让人看清开头
+    const TAIL_PAUSE = 3.2;    // 滚到头后多等一会儿
+    const move = travel / PX_PER_SEC;
+    const total = HEAD_PAUSE + move + TAIL_PAUSE;
+    const at = (t) => +(t / total).toFixed(4);
+
+    this._travel = travel;
+    this._anim = this.inner.animate([
+      { transform: 'translateX(0)', offset: 0 },
+      { transform: 'translateX(0)', offset: at(HEAD_PAUSE) },
+      { transform: `translateX(-${travel}px)`, offset: at(HEAD_PAUSE + move) },
+      { transform: `translateX(-${travel}px)`, offset: 1 },
+    ], { duration: total * 1000, iterations: Infinity, easing: 'linear' });
+  }
+
+  _stop() {
+    this._anim?.cancel();
+    this._anim = null;
+    this._travel = 0;
   }
 
   setWidth(w) { this.el.style.width = w == null ? '' : w + 'px'; this._measure(); return this; }
@@ -107,6 +131,7 @@ export class TextBox {
   appendTo(parent) { parent.appendChild(this.el); return this; }
   destroy() {
     if (this._ro) this._ro.disconnect();
+    this._stop();
     this.el.remove();
   }
 }
