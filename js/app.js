@@ -206,7 +206,7 @@ function updateQueueLine() {
   const el = $('queue-line');
   if (!el) return;
   if (!state.queue.length) {
-    el.innerHTML = '<span>空</span><span class="qh" id="qh-open">打开 &gt;</span>';
+    el.innerHTML = '<span>空</span>';
   } else {
     const clip = (t, n) => { const s = String(t || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
     const cur = state.queue[state.index];
@@ -1197,19 +1197,40 @@ async function renderBiliFavs() {
     wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">没有收藏夹</div>');
     return;
   }
-  folders.forEach((f) => {
-    const row = document.createElement('div');
-    row.className = 'song-row';
-    row.innerHTML = `
-      <div class="fav-icon"><svg class="icon"><use href="#i-list"/></svg></div>
-      <div class="song-main">
-        <div class="song-title">${esc(f.title)}</div>
-        <div class="song-sub">${f.count || 0} 个视频</div>
-      </div>
-      <button class="btn-find"><svg class="icon"><use href="#i-chevron"/></svg><span>打开</span></button>`;
-    row.addEventListener('click', () => openFavFolder(f));
-    wrap.appendChild(row);
+  const listEl = document.createElement('div');
+  listEl.className = 'result-list';
+  wrap.appendChild(listEl);
+
+  const list = new List({
+    container: listEl,
+    renderItem: (f) => {
+      const row = document.createElement('div');
+      row.className = 'song-row';
+
+      const icon = document.createElement('div');
+      icon.className = 'fav-icon';
+      icon.innerHTML = '<svg class="icon"><use href="#i-list"/></svg>';
+      row.appendChild(icon);
+
+      const main = document.createElement('div');
+      main.className = 'song-main';
+      new TextBox({ text: f.title, fontSize: 17, className: 'song-title' }).appendTo(main);
+      new TextBox({ text: `${f.count || 0} 个视频`, fontSize: 12.5, className: 'song-sub' }).appendTo(main);
+      row.appendChild(main);
+
+      row.insertAdjacentHTML('beforeend',
+        '<button class="btn-find"><svg class="icon"><use href="#i-chevron"/></svg><span>打开</span></button>');
+      row.querySelector('.btn-find').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openFavFolder(f);
+      });
+      return row;
+    },
+    onActivate: (f) => openFavFolder(f),
   });
+  list.setItems(folders);
+  state.currentList = list;
+  paintFocus();
 }
 
 async function openFavFolder(folder) {
