@@ -1440,3 +1440,22 @@ input[type="text"], input[type="password"], select { height: 26px; border: 1px s
 2. **点队列打开抽屉又被立刻关掉**：`#queue-line` 的点击先执行 `toggleQueueDrawer(true)`，
    然后冒泡到 document 的「点外部关闭」→ 同一次点击里先开再关。
    修法：处理器里 `e.stopPropagation()`，并把 `#queue-line` 加进白名单。
+
+## v0.27.7 (2026-11-24) — 删除失效的可视化样式菜单 + 分段按钮对齐
+
+### 1. 删掉没用的可视化样式菜单
+可视化早就改成字符频谱了，但沉浸层「可视化」按钮还会弹出一个下拉菜单：
+`粘性面 / 凹槽柱 / 浮雕波 / 环形点 / 镜像柱 / 示波器 / 矢量示波器`——这些 canvas 插件已经全都不生效。
+
+- 删除下拉菜单 `#np-viz-menu`（HTML + `renderVizMenu` 里的七项渲染 + `#viz-menu-full` 项）
+- 「可视化」按钮改为**直接打开/关闭全屏字符频谱**，不再需要二级菜单
+
+### 2. 分段按钮（平台 / B站）的白块错位
+`.segmented button` 只写了高度没写对齐方式，按钮里的文字按 body 的 23.2px 行高排，
+18px 高的反色块装不下 → 文字在块里偏上。
+- 加 `display: inline-grid; place-items: center; line-height: 1`
+- 顺手把 16px 字号收到 14px（比周围 13px 略大但不突兀）
+
+### 排查记录
+改完 CSS 测试仍显示旧样式，原因是**测试脚本没有 reload 页面**（CDP 连的是已加载的旧文档）。
+后面所有样式改动都先 `Page.reload()` 再断言。

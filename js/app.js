@@ -1512,13 +1512,13 @@ $('viz-lab')?.addEventListener('click', (e) => {
   renderVizLab();
 });
 
-$('np-viz-menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizMenu(); });
+// 可视化样式菜单已删除（canvas 插件被字符频谱取代），按钮直接开全屏
+$('np-viz-menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleViz(); });
 
 $('np-viz-menu')?.addEventListener('click', (e) => {
   const item = e.target.closest('.menu-item');
   if (!item) return;
   if (item.id === 'viz-menu-full') { toggleViz(); }
-  else if (item.dataset.style) { applyVizStyle(item.dataset.style); toast('可视化：' + item.textContent.trim()); }
   toggleVizMenu(false);
 });
 

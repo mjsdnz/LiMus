@@ -157,7 +157,9 @@ img { display: block; }
 .segmented { display: flex; align-items: center; height: 100%; }
 .segmented button {
   height: 18px; padding: 0 8px;
-  color: var(--fg-dim); font-size: 16px;
+  display: inline-grid; place-items: center;   /* 反色块里的文字垂直居中 */
+  line-height: 1;
+  color: var(--fg-dim); font-size: 14px;
   border: none;
 }
 .segmented button:hover { color: var(--fg); }
