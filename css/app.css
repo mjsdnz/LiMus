@@ -1101,3 +1101,13 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
 }
 .src-btn:hover:not(:disabled) { color: var(--bg); background: var(--fg); border-color: var(--fg); }
 .src-btn:disabled { opacity: 0.4; cursor: default; }
+
+/* TextBox 用在「当前对象」上时（播放面板标题/歌手、面包屑）不需要 outline */
+#track-title .text-box,
+#track-artist .text-box,
+#np-title .text-box,
+#np-artist .text-box,
+.crumb-text .text-box { outline: none; }
+/* 面包屑右侧两行堆叠 */
+.crumb-text { display: flex; flex-direction: column; gap: 0; min-width: 0; flex: 1 1 auto; }
+.crumb-text .text-box.crumb-meta { color: var(--fg-dim); }

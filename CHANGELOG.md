@@ -1728,3 +1728,28 @@ const duration = Math.max(4, travel / PX_PER_SEC + 3.2);
 `doSearch(MouseEvent)`，页面标题变成「[object PointerEvent]」。
 - 改成 `() => doSearch()`
 - `doSearch` 内部再兜一层：参数不是字符串就从输入框读
+
+## v0.32.2 (2026-11-24) — 把 TextBox 贯彻到底 + 正在播放永远处于选中态
+
+用户指出：说了"所有用省略号的地方都用文字框类"，但还有三处在用 CSS 省略号；
+且正在播放的那首歌应当**一直处于选中状态**（文字持续滚动展示全文）。
+
+### 补上的 TextBox
+| 位置 | 之前 | 现在 |
+|---|---|---|
+| 播放面板曲目名 `#track-title` | CSS ellipsis | TextBox，`selected: true` |
+| 播放面板歌手 `#track-artist` | CSS ellipsis | 同上 |
+| 沉浸层标题 `#np-title` / `#np-artist` | CSS ellipsis | 同上 |
+| 二级面包屑标题/歌手 | innerHTML + CSS ellipsis | TextBox，`selected: true` |
+
+实现：
+- `initNowTextBoxes()` 在 init 里把四个宿主元素替换成 TextBox
+- `setNowText(title, artist)` 统一更新（替换原来散落的 `textContent = ...`）
+- 这些"当前对象"的 TextBox 是**常驻选中**的：不看列表焦点，文字超出就一直滚
+
+### 为什么用 selected: true 而不是复用列表的选中
+它们不在任何 List 里，List 的 `_paint` 不会碰它们；
+而"当前播放/当前目标"天然就是焦点对象，理应完整展示文字。
+
+### 待补
+B 站收藏夹列表（`renderBiliFavs` 的文件夹行）仍是 CSS 省略号，还没换。

@@ -351,8 +351,7 @@ async function startTrack(track) {
   const token = state.matchToken;
 
   // 1) 用解析结果立即可播（正规化匹配是异步的，不阻塞播放）
-  $('track-title').textContent = track.title;
-  $('track-artist').textContent = track.artistText;
+  setNowText(track.title, track.artistText);
   applyCoverImg($('cover-thumb'), track);
   paintNowPlaying(track);
   refreshNpFavBtn();
@@ -441,8 +440,7 @@ async function startTrack(track) {
         if (d && d.cover) { track.coverNet = d.cover; track.albumText = d.album || track.albumText; }
       }
       applyCoverImg($('cover-thumb'), track);
-      $('track-title').textContent = track.title;
-      $('track-artist').textContent = track.artistText;
+      setNowText(track.title, track.artistText);
       paintNowPlaying(track);
       toast(`已匹配：${track.title} - ${track.artistText}`);
     }
@@ -855,14 +853,22 @@ function renderSourceResults(opts = {}) {
   crumb.className = 'search-crumb';
   crumb.innerHTML = `
     <button class="crumb-back" id="crumb-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>平台结果</span></button>
-    <div class="crumb-song">
-      <img alt="" />
-      <div>
-        <div class="crumb-title">${esc(song.name || song.title || '')}</div>
-        <div class="crumb-meta">${esc(song.artist || song.artistText || '')}${song.album ? ' · ' + esc(song.album) : ''}</div>
-      </div>
-    </div>
+    <div class="crumb-song"><img alt="" /><div class="crumb-text"></div></div>
     <span class="crumb-count">${state.videos.length} 个音源</span>`;
+  // 标题/歌手同样走 TextBox，永久选中态（这首歌就是当前对象，文字要完整展示）
+  const crumbText = crumb.querySelector('.crumb-text');
+  new TextBox({
+    text: song.name || song.title || '',
+    fontSize: 16,
+    selected: true,
+    className: 'crumb-title',
+  }).appendTo(crumbText);
+  new TextBox({
+    text: `${song.artist || song.artistText || ''}${song.album ? ' · ' + song.album : ''}`,
+    fontSize: 12.5,
+    selected: true,
+    className: 'crumb-meta',
+  }).appendTo(crumbText);
   crumb.appendChild(filterBtn);      // 音乐过滤只在二级出现
   applyCoverImg(crumb.querySelector('img'), { coverNet: song.cover });
   wrap.appendChild(crumb);
@@ -1917,6 +1923,34 @@ function refreshSourceBtn(track) {
   };
 }
 
+// 「正在播放」的标题/歌手：永久选中态 —— 它们始终是"当前焦点"，文字应当完整展示
+let tbNowTitle = null;
+let tbNowArtist = null;
+let tbNpTitle = null;
+let tbNpArtist = null;
+
+function initNowTextBoxes() {
+  const mount = (hostId, opts) => {
+    const host = $(hostId);
+    if (!host) return null;
+    host.innerHTML = '';
+    const tb = new TextBox({ ...opts, selected: true });
+    tb.appendTo(host);
+    return tb;
+  };
+  tbNowTitle = mount('track-title', { text: '—', fontSize: 17 });
+  tbNowArtist = mount('track-artist', { text: '—', fontSize: 12.5 });
+  tbNpTitle = mount('np-title', { text: '—', fontSize: 17 });
+  tbNpArtist = mount('np-artist', { text: '', fontSize: 13 });
+}
+
+function setNowText(title, artist) {
+  tbNowTitle?.setText(title || '—');
+  tbNowArtist?.setText(artist || '—');
+  tbNpTitle?.setText(title || '—');
+  tbNpArtist?.setText(artist || '');
+}
+
 function paintNowPlaying(track) {
   if (track) state.currentSong = track;   // 播放链路唯一可靠的最新值
 
@@ -2503,6 +2537,7 @@ api.appWindow?.onState?.((st) => {
   refreshLoginState();
   state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
   restoreQueue();
+  initNowTextBoxes();
   refreshSourceBtn(state.queue[state.index] || null);
   api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
   switchView('search');
