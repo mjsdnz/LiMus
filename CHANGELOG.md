@@ -1509,3 +1509,24 @@ QQ 的封面是 https（`y.gtimg.cn`），所以一直正常 —— 这就是为
 ### 验证
 搜「原神」：30 条结果，**封面 30/30 加载成功**，网易云条目示例
 `https://p2.music.126.net/tZtW7ZCXpvcOPlo3aZSUYw==/...` 正常显示。
+
+## v0.28.2 (2026-11-24) — 二级音源行：去掉单击播放，双击时键盘光标跟随
+
+用户反馈两点：
+1. 把二级音源行的**单击播放**去掉
+2. 双击播放时**键盘光标（accent 描边）也要跟到那一行**
+
+### 改动
+```js
+// 之前：单击播放（我上一轮加的），双击也播放，但光标不动
+// 现在：
+const playThis = () => { rowIdx = idx; paintFocus(); startTrack(track); };
+row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); playThis(); });
+row.addEventListener('dblclick', playThis);
+```
+- 单击：无任何操作（避免误触播放）
+- 双击 / 点 ▶：播放，并把 `rowIdx` 同步到该行后 `paintFocus()`，蓝框随之移动
+
+### 验证（CDP 真实鼠标）
+- 单击第 2 行 → 曲目未变（仍是「—」），仍停留在二级页面
+- 双击第 3 行 → 开始播放「Alpha」，`kb-sel` 行索引 = 2（与双击行一致）

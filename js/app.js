@@ -825,7 +825,7 @@ function renderSourceResults() {
   }
 
   wrap.insertAdjacentHTML('beforeend', sectionLabelHtml('B 站音源', state.videos.length));
-  state.videos.forEach((v) => {
+  state.videos.forEach((v, idx) => {
     const track = makeTrackFromSong(song, v);
     const row = document.createElement('div');
     row.className = 'result-row';
@@ -842,9 +842,10 @@ function renderSourceResults() {
     const rowCover = row.querySelector('.result-cover');
     if (track.coverBili) { rowCover.src = track.coverBili; rowCover.onerror = () => applyCoverImg(rowCover, track); }
     else applyCoverImg(rowCover, track);
-    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
-    // 一级行单击是「进入二级找音源」，二级行单击就直接播放（保持"点一下往下走"的一致语义）
-    row.addEventListener('click', () => startTrack(track));
+    // 播放时把键盘光标（accent 描边）同步到这一行，双击/点播放键都一样
+    const playThis = () => { rowIdx = idx; paintFocus(); startTrack(track); };
+    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); playThis(); });
+    row.addEventListener('dblclick', playThis);
     wrap.appendChild(row);
   });
 
