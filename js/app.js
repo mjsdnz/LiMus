@@ -89,16 +89,17 @@ function coverUrl(track) {
   return track.coverNet ? track.coverNet : normPic(track.coverBili); // auto
 }
 function normPic(url) {
-  // B站 pic 可能缺协议前缀
   if (!url) return '';
-  return url.startsWith('//') ? 'https:' + url : url;
+  // B站 pic 可能缺协议前缀；网易云接口返回的是 http://，而 CSP 只放行 https
+  if (url.startsWith('//')) return 'https:' + url;
+  return url.replace(/^http:\/\//i, 'https://');
 }
 // 无封面时的占位（与 UI 表面色一致的均衡器剪影，避免破图）
 const COVER_PLACEHOLDER = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%231F232D'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%23333A49' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E";
 
 function applyCoverImg(imgEl, track) {
   if (!imgEl) return;
-  const net = track.coverNet || '';
+  const net = normPic(track.coverNet);
   const bili = normPic(track.coverBili);
   const primary = config.coverSource === 'bili' ? bili : (net || bili);
   const fallback = config.coverSource === 'bili' ? net : (bili || net);

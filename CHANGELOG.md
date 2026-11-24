@@ -1489,3 +1489,23 @@ input[type="text"], input[type="password"], select { height: 26px; border: 1px s
 - 搜「孤勇者」：30 条结果，**封面 30/30 加载成功**
 - 播放第一条：封面已加载、歌词 61 行正常滚动
 - 搜「晴天」：4 条音源全部 `matched: high`，封面加载、50 行歌词（走 QQ，因网易云无周杰伦版权）
+
+## v0.28.1 (2026-11-24) — 修网易云封面仍空白（http 被 CSP 拦）
+
+### 真因（v0.28.0 只修了"字段缺失"，还有一层）
+`/cloudsearch` 返回的封面 URL 是 **`http://p1.music.126.net/...`**，
+而 index.html 的 CSP 是 `img-src https: data:` —— **http 图片被直接拦掉**。
+
+两个漏洞：
+1. `normPic()` 只处理了 `//` 开头的协议相对 URL，没处理 `http:` 前缀
+2. `applyCoverImg()` 里 `coverNet` **完全绕过了 normPic**，裸用原 URL
+
+QQ 的封面是 https（`y.gtimg.cn`），所以一直正常 —— 这就是为什么「网易云行全灰、QQ 行有图」。
+
+### 修复
+- `normPic()`：`//` 补 https，`http://` 统一替换为 `https://`（网易云 CDN 支持 https）
+- `applyCoverImg()`：`coverNet` 也过一遍 `normPic`
+
+### 验证
+搜「原神」：30 条结果，**封面 30/30 加载成功**，网易云条目示例
+`https://p2.music.126.net/tZtW7ZCXpvcOPlo3aZSUYw==/...` 正常显示。
