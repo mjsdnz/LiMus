@@ -1913,7 +1913,21 @@ function renderQueueDrawer() {
   });
   queueList.setItems(state.queue);
   queueList.setActive(state.index);
+  // 光标和底部队列面板对齐：两张表是同一份队列的两个视图
+  const paneSel = state.queuePaneList?.selectedIndex;
+  queueList.setSelected(paneSel >= 0 ? paneSel : state.index, { scroll: true });
   state.queueList = queueList;
+}
+
+/** 抽屉和底部队列面板共用一个光标：在一张表里移动，另一张跟着走 */
+let syncingQueueCursor = false;
+function syncQueueCursor(from) {
+  if (syncingQueueCursor) return;
+  syncingQueueCursor = true;
+  try {
+    const to = from === state.queuePaneList ? state.queueList : state.queuePaneList;
+    to?.setSelected(from.selectedIndex, { scroll: true });
+  } finally { syncingQueueCursor = false; }
 }
 
 function toggleQueueDrawer(force) {
@@ -2283,10 +2297,12 @@ document.addEventListener('keydown', (e) => {
 
   // ---- 元素层：队列（和其它列表同一套：↑↓ 选曲，ENTER 播放）----
   if (pane === 'queue') {
-    const list = state.queuePaneList;
+    // 抽屉开着时键盘作用于抽屉，否则作用于底部队列面板；两张表的光标互相同步
+    const drawerOpen = $('queue-drawer')?.classList.contains('open');
+    const list = drawerOpen && state.queueList ? state.queueList : state.queuePaneList;
     if (!list) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); syncQueueCursor(list); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); syncQueueCursor(list); }
     else if (e.key === 'Enter') { e.preventDefault(); list.activate(); }
     // → / ← 是一对：展开 / 收起抽屉。面板间移动只归 Alt+方向，普通 ← 不再跳焦点
     else if (e.key === 'ArrowRight') { e.preventDefault(); toggleQueueDrawer(true); }
