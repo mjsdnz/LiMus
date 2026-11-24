@@ -1338,3 +1338,33 @@ queue:   { left: content, right: now, up: content }
 
 ### 提醒
 顶栏的按钮全部是 `no-drag`，空白区和 `LIMUS`/分隔符保持可拖动。
+
+## v0.27.3 (2026-11-24) — 顶栏再精简 + 移除内置 B 站浏览器
+
+用户要求：配色切换、登录状态、打开 B 站主页都**不要出现在顶栏**；打开 B 站一律用系统默认浏览器。
+
+### 顶栏最终只剩
+```
+LIMUS │ 平台 / B站 │ [搜索框] 🔍 │ ⊠音乐 │ …空白… │ － □ ×
+```
+移除：`#palette-btn`（配色切换，只在设置里）、`#login-badge`（登录状态，只在设置页）、`#mini-browser-btn`（内置浏览器）。
+
+### 内置浏览器整体移除（不是隐藏按钮）
+用户明确"不要用内置浏览器"，所以把整条链路拆掉，而不是留死按钮：
+
+| 位置 | 删除内容 |
+|---|---|
+| `index.html` | 三个顶栏元素 |
+| `js/app.js` | `mini-browser-btn` 监听、`api.onListenCurrent` 迷你浏览器联动块 |
+| `electron-main.js` | `INJECT_JS`（往 B 站页面注入「♪ 收听此视频」的 48 行脚本）、`injectListenButton`、`open-mini-browser` 窗口、`bili-listen-current` IPC、`MINI_PRELOAD`、`miniBrowserWin` |
+| `electron-preload.js` | `openMiniBrowser`、`onListenCurrent`、`biliGuest` 桥 |
+| `css/app.css` | `#palette-btn .swatch`、`.btn.icon-only` 等死样式 |
+
+需要打开 B 站时走 `openExternal()`（`shell.openExternal`，系统默认浏览器）。
+
+### 两次切坏代码的教训
+批量删代码时用 `find('});')` 定位极易切错：
+1. `onListenCurrent` 的回调体里有嵌套的 `});` → 只删掉一半，留下孤立代码块
+2. `INJECT_JS` 是含反引号的模板字符串 → 找 `` `; `` 时命中字符串内部，把函数切碎
+
+最后改成**按行号/行前缀匹配**删除（`startswith("ipcMain.handle('open-mini-browser'")` → 向下找 `});`），再用 `node --check` + 浏览器实跑确认。

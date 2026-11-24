@@ -191,13 +191,6 @@ img { display: block; }
 }
 .bar-top .btn:hover { color: var(--bg); background: var(--fg); }
 .bar-top .btn .icon { width: 11px; height: 11px; }
-.bar-top .btn.icon-only { padding: 0 7px; }
-#palette-btn .swatch {
-  width: 8px; height: 8px;
-  background: var(--accent);
-  border: 1px solid var(--fg-faint);
-}
-#palette-btn:hover .swatch { border-color: var(--bg-2); }
 
 /* 勾选框：方形 [x] */
 .pill-toggle {

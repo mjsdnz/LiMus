@@ -1596,31 +1596,7 @@ $('np-win-min')?.addEventListener('click', () => api.appWindow.minimize());
 $('np-win-max')?.addEventListener('click', () => api.appWindow.toggleMaximize());
 $('np-win-close')?.addEventListener('click', () => api.appWindow.close());
 
-// ---------------------------------------------------------------------------
-// 迷你浏览器联动：收到 bvid → 取详情 → 入队播放
-// ---------------------------------------------------------------------------
-api.onListenCurrent(async (bvid) => {
-  toast('已从B站浏览器收听：' + bvid);
-  const res = await api.view(bvid);
-  if (!res.ok) { toast('获取视频信息失败：' + (res.error || '')); return; }
-  const v = res.data;
-  const page = (v.pages && v.pages[0]) || { cid: v.cid, duration: v.duration };
-  const track = makeTrackFromSearch({
-    bvid,
-    title: v.title,
-    up: v.up || v.owner?.name,
-    pic: v.pic || v.cover,
-    duration: page.duration,
-    cid: page.cid,
-  });
-  // 已在队列则直接跳播，否则入队
-  const existing = state.queue.findIndex((t) => t.bvid === bvid);
-  if (existing >= 0) playIndex(existing);
-  else {
-    state.queue.push(track);
-    playIndex(state.queue.length - 1);
-  }
-});
+// 迷你浏览器（内置 webview）已移除：打开 B 站一律走系统默认浏览器
 
 // ---------------------------------------------------------------------------
 // 设置视图
@@ -2004,7 +1980,6 @@ $('search-input').addEventListener('keydown', (e) => {
   focusPane('content');
   doSearch();
 });
-$('mini-browser-btn').addEventListener('click', () => api.openMiniBrowser());
 
 // ---------------------------------------------------------------------------
 // 键盘操作树 v2

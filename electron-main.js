@@ -7,7 +7,6 @@ const path = require('path');
 const fs = require('fs');
 
 let mainWindow = null;
-let miniBrowserWin = null; // 迷你浏览器窗口引用，防重复创建
 
 // ---------------------------------------------------------------------------
 // 配置持久化：userData/config.json
@@ -411,90 +410,3 @@ ipcMain.handle('bili-request', async (_e, { name, params }) => {
 });
 
 // ---------------------------------------------------------------------------
-// 迷你浏览器：加载 bilibili.com，video/BV 页注入「♪ 收听此视频」按钮
-// 按钮点击 → guest preload 的 contextBridge biliGuest.pick(bvid) → IPC 回主窗口
-// ---------------------------------------------------------------------------
-const MINI_PRELOAD = path.join(__dirname, 'electron-preload.js'); // 与主窗口共用 preload（含 biliGuest 桥）
-
-// 注入到 B 站视频页的「收听」按钮：样式与 LiMus 主界面同一套设计语言
-// （深色卡片 + accent 渐变 + 14px 圆角 + 柔和阴影 + 内联 SVG 图标）
-const INJECT_JS = `
-(() => {
-  const BV_RE = /video\\/(BV[\\w]+)/;
-  const m = location.pathname.match(BV_RE);
-  const old = document.getElementById('bm-listen-btn');
-  if (old) old.remove(); // 幂等：先移除旧按钮
-  if (!m) return;
-  const bvid = m[1];
-
-  const css = document.createElement('style');
-  css.id = 'bm-listen-style';
-  css.textContent = \`
-    #bm-listen-btn {
-      position: fixed; top: 76px; right: 20px; z-index: 999999;
-      display: inline-flex; align-items: center; gap: 8px;
-      height: 38px; padding: 0 16px;
-      border: 1px solid rgba(99,102,241,.45); border-radius: 14px;
-      background: linear-gradient(135deg, #3B82F6 0%, #6366F1 100%);
-      color: #fff; font: 500 13px/1 "Inter","Segoe UI","Microsoft YaHei",sans-serif;
-      letter-spacing: .2px; cursor: pointer;
-      box-shadow: 0 8px 24px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.06) inset;
-      transition: transform .14s cubic-bezier(.2,.8,.2,1), filter .14s ease;
-    }
-    #bm-listen-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
-    #bm-listen-btn:active { transform: translateY(0) scale(.98); }
-    #bm-listen-btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor;
-      stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-  \`;
-  document.head.appendChild(css);
-
-  const icon = '<svg viewBox="0 0 24 24"><path d="M4 14v4m4-9v9m4-14v14m4-8v8m4-4v4"/></svg>';
-  const btn = document.createElement('button');
-  btn.id = 'bm-listen-btn';
-  btn.innerHTML = icon + '<span>收听此视频</span>';
-  document.body.appendChild(btn);
-  btn.addEventListener('click', () => {
-    if (window.biliGuest) window.biliGuest.pick(bvid);
-    const label = btn.querySelector('span');
-    if (label) label.textContent = '已加入播放列表';
-    btn.style.filter = 'brightness(.85)';
-    setTimeout(() => {
-      if (label) label.textContent = '收听此视频';
-      btn.style.filter = '';
-    }, 1500);
-  });
-})();
-`;
-
-function injectListenButton(wc) {
-  wc.executeJavaScript(INJECT_JS, false).catch(() => {}); // 注入失败静默（非视频页等）
-}
-
-ipcMain.handle('open-mini-browser', () => {
-  if (miniBrowserWin && !miniBrowserWin.isDestroyed()) {
-    miniBrowserWin.focus();
-    return;
-  }
-  miniBrowserWin = new BrowserWindow({
-    width: 900,
-    height: 640,
-    title: 'B站浏览器 — LiMus',
-    webPreferences: {
-      preload: MINI_PRELOAD,
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  miniBrowserWin.loadURL('https://www.bilibili.com');
-  // 每次主框架导航后尝试注入（幂等）
-  miniBrowserWin.webContents.on('did-navigate', (_e, url) => injectListenButton(miniBrowserWin.webContents));
-  miniBrowserWin.on('closed', () => { miniBrowserWin = null; });
-});
-
-// 迷你浏览器「收听」→ 转发给主窗口渲染层
-ipcMain.on('bili-listen-current', (_e, bvid) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('bili-listen-current', bvid);
-    if (miniBrowserWin && !miniBrowserWin.isDestroyed()) miniBrowserWin.hide(); // 收起浏览器，回到播放器
-  }
-});

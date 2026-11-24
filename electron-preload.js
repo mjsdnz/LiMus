@@ -1,7 +1,6 @@
 /**
  * LiMus — preload
  * contextBridge 暴露 biliAPI（渲染层唯一通道）；同一文件也作为迷你浏览器的 guest preload，
- * 额外暴露 biliGuest.pick(bvid) 供注入按钮回传。
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -49,7 +48,6 @@ contextBridge.exposeInMainWorld('biliAPI', {
   onLoginState: (cb) => ipcRenderer.on('bili-login-state', (_e, s) => cb(s)),
 
   // 迷你浏览器
-  openMiniBrowser: () => ipcRenderer.invoke('open-mini-browser'),
   // 无边框窗口控制
   appWindow: {
     minimize: () => ipcRenderer.invoke('win-minimize'),
@@ -66,10 +64,7 @@ contextBridge.exposeInMainWorld('biliAPI', {
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   // 迷你浏览器点「收听」送来的 bvid
-  onListenCurrent: (cb) => ipcRenderer.on('bili-listen-current', (_e, bvid) => cb(bvid)),
 });
 
 // 迷你浏览器 guest 页用：注入按钮点击后回传 bvid（在普通网页里只有这个桥可用）
-contextBridge.exposeInMainWorld('biliGuest', {
-  pick: (bvid) => ipcRenderer.send('bili-listen-current', bvid),
-});
+// 内置浏览器已移除，biliGuest 桥不再需要
