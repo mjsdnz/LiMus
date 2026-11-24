@@ -212,7 +212,9 @@ function updateQueueLine() {
     el.innerHTML = html;
   }
   // 点队列这一整条就是打开抽屉（不再单独做一个小按钮）
-  el.onclick = () => toggleQueueDrawer(true);
+  // stopPropagation：否则这个点击冒泡到 document 的「点外部关闭」，
+  // 同一次点击里刚打开又被关掉
+  el.onclick = (e) => { e.stopPropagation(); toggleQueueDrawer(true); };
 }
 
 // ---------------------------------------------------------------------------
@@ -656,14 +658,7 @@ if (volumeEl) {
 
 // 点播放条左侧（封面/歌名）→ 打开「播放中」页面
 $('dock-track').addEventListener('click', () => openNow());
-// 三角：切换侧边队列抽屉（沉浸层入口保留在点封面）
-$('dock-expand').addEventListener('click', (e) => {
-  // 拦截冒泡，避免 document 的"点外部关闭"在同一个点击里又把它关掉
-  e.stopPropagation();
-  toggleQueueDrawer();
-});
-$('dock-expand').title = '播放队列';
-$('dock-expand').innerHTML = '<svg class="icon"><use href="#i-queue"/></svg>';
+// 队列抽屉的入口已移到「队列」面板本身，这个按钮从播放面板移除
 $('dock-fav').addEventListener('click', () => {
   const cur = state.queue[state.index];
   if (cur) toggleLocalFav(cur);
@@ -1863,7 +1858,7 @@ const _origRemoveFromQueue = removeFromQueue;
 document.addEventListener('click', (e) => {
   const d = $('queue-drawer');
   if (!d || !d.classList.contains('open')) return;
-  if (e.target.closest('#queue-drawer, #dock-expand')) return;
+  if (e.target.closest('#queue-drawer, #queue-line, #dock-expand')) return;
   toggleQueueDrawer(false);
 });
 

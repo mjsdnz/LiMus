@@ -194,7 +194,6 @@
                 <input id="volume" type="range" min="0" max="100" value="100" aria-label="音量" />
               </div>
               <button id="dock-fav" class="icon-btn" title="收藏到本地"><svg class="icon"><use href="#i-heart"/></svg></button>
-              <button id="dock-expand" class="icon-btn" title="播放队列"><svg class="icon"><use href="#i-queue"/></svg></button>
             </div>
           </div>
         </aside>
@@ -297,10 +296,8 @@
   <!-- 侧边队列抽屉（播放坞右侧 ⌄ 唤出） -->
   <aside id="queue-drawer" class="queue-drawer" aria-hidden="true">
     <div class="qd-head">
-      <div>
-        <h3>队列</h3>
-        <p id="qd-count">0 首</p>
-      </div>
+      <h3>队列</h3>
+      <p id="qd-count">0 首</p>
       <button id="qd-close" class="icon-btn" title="关闭"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>
     <div id="qd-list" class="qd-list"></div>
