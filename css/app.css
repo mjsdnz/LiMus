@@ -669,7 +669,7 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
   overflow: hidden;
 }
 .spec span { flex: 1; min-width: 0; text-align: center; white-space: pre; }
-.spec span.hi { color: var(--accent-2); }
+
 
 .queue-line {
   display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px;
@@ -1035,21 +1035,42 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
   text-overflow: clip;
 }
 .text-box.scrolling .text-box-inner {
-  animation: textbox-scroll var(--dur, 7s) ease-in-out infinite alternate;
+  /* 单向循环：滚到头 → 停一下 → 瞬跳回开头重来（不来回） */
+  animation: textbox-scroll var(--dur, 8s) linear infinite;
   will-change: transform;
 }
 @keyframes textbox-scroll {
-  0%, 15% { transform: translateX(0); }
-  85%, 100% { transform: translateX(var(--md, 0px)); }
+  0%    { transform: translateX(0); }
+  84%   { transform: translateX(var(--md, 0px)); }
+  100%  { transform: translateX(var(--md, 0px)); }   /* 尾部停顿，然后循环瞬跳回 0 */
 }
 
 /* List 类统一的两个状态 */
 .list-item.is-selected { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--bg-2); }
-.list-item.is-active { color: var(--bg); background: var(--fg); }
-.list-item.is-selected.is-active { outline-color: var(--bg-2); }
+.list-item.is-active,
+.list-item.is-active .result-title,
+.list-item.is-active .song-title,
+.list-item.is-active .result-up,
+.list-item.is-active .song-sub,
+.list-item.is-active .result-dur,
+.list-item.is-active .song-dur,
+.list-item.is-active .qd-title,
+.list-item.is-active .qd-sub,
+.list-item.is-active .qd-dur { color: var(--bg); background-color: var(--fg); }
+/* 选中 + 播放同时存在：保留 accent 描边，文字仍是反色（之前这里会变成黑底黑字） */
+.list-item.is-selected.is-active,
+.list-item.is-selected.is-active .result-title,
+.list-item.is-selected.is-active .song-title,
+.list-item.is-selected.is-active .result-up,
+.list-item.is-selected.is-active .song-sub,
+.list-item.is-selected.is-active .result-dur,
+.list-item.is-selected.is-active .song-dur { color: var(--bg); background-color: var(--fg); }
+.list-item.is-selected.is-active { outline-color: var(--accent-2); }
 
-/* 列表未拿到焦点时，选中框隐藏（键盘焦点在别的区） */
-.result-list:not(.focused) .list-item.is-selected {
+/* 列表未拿到焦点时，选中框隐藏（键盘焦点在别的区）
+   注意排除 .is-active：否则会把「正在播放」行的反色背景也清掉，
+   深色文字落在深色页面上 = 黑底黑字看不见 */
+.result-list:not(.focused) .list-item.is-selected:not(.is-active) {
   outline: none;
   background: transparent;
 }

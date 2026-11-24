@@ -1671,3 +1671,36 @@ if (existingIdx >= 0) {
 ### 排查结论
 - 搜 B 站音源并没有真的卡住：接口直调返回 12 条、列表渲染 12 行
 - 键盘 ↑↓ 逻辑正常（合成 KeyboardEvent 验证 1→2→1）；测试里不动是 CDP 按键未送达，不是代码问题
+
+## v0.32.0 (2026-11-24) — 滚动改单向 / 队列视图接 List / 修反色黑字 / 频谱统一色
+
+### 1. 滚动的方向与速度
+- 动画从 `alternate`（来回）改成**单向循环**：滚到尾部 → 停顿 → 瞬间跳回开头重新滚
+  ```css
+  @keyframes textbox-scroll {
+    0%   { transform: translateX(0); }
+    84%  { transform: translateX(var(--md)); }
+    100% { transform: translateX(var(--md)); }   /* 尾部停顿 */
+  }
+  ```
+- 速度从"固定时长"改成**恒定像素速度**：`42px/s`，时长按时长算
+  （`duration = 距离/42 + 1.6s 停顿`），长标题不再滚得更慢
+- 缓动改为 `linear`（原来是 ease-in-out，会忽快忽慢）
+- 实测：792px 的文本 → `20.46s`、`linear`、`normal`、`infinite`
+
+### 2. 队列视图（`#view-playlist`）漏了 List
+截图里那个「队列」页还是手写的 `forEach` + 单独绑事件。已改成 List：
+- 单击选中 / 双击或 Enter 播放
+- 行内新增「音源」按钮，右键可变更音源 / 移除
+- 只有当前真的在队列视图时才接管 `state.currentList`（否则后台刷新会把键盘光标抢走）
+
+### 3. 选中 + 播放态同时存在 → 黑底黑字
+`.result-list:not(.focused) .list-item.is-selected { background: transparent }` 这条特异性更高，
+把「正在播放」行的反色背景也清掉了 → 深色文字落在深色页面上。
+- 改成 `:not(.is-active)`，只对单纯选中态生效
+- 另外给 `.is-active` 的**所有子元素**（标题/副标题/时长）显式反色，避免继承到浅色
+- 实测：`bg: rgb(200,208,220)` + `color: rgb(11,14,20)` ✓
+
+### 4. 频谱最左边发绿
+`#spec` 前 6 列被打了 `.hi` 类 → `color: var(--accent-2)`（青绿）。
+字符频谱不需要这个区分，删掉 `.hi` 与对应 JS，统一用 accent 蓝。
