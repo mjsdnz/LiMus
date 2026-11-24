@@ -1704,3 +1704,27 @@ if (existingIdx >= 0) {
 ### 4. 频谱最左边发绿
 `#spec` 前 6 列被打了 `.hi` 类 → `color: var(--accent-2)`（青绿）。
 字符频谱不需要这个区分，删掉 `.hi` 与对应 JS，统一用 accent 蓝。
+
+## v0.32.1 (2026-11-24) — 面包屑不再挤爆 / 滚动停顿加长
+
+### 1. 面包屑布局（截图：返回按钮折成两行、标题与右侧重叠）
+`.crumb-back` 没有 `flex: none` + `white-space: nowrap`，长标题一挤就被压成两行；
+`.crumb-song` 也没有 `flex: 1 1 auto`，于是长标题横向撑开、和右侧的「N 个音源」「仅音乐」叠在一起。
+修：
+- `.search-crumb` 加 `overflow: hidden; min-width: 0`（内容再长也在框内裁切）
+- `.crumb-back` 加 `flex: none; white-space: nowrap`（「平台结果」不再折行）
+- `.crumb-song` 改 `flex: 1 1 auto; min-width: 0`（长标题只在自己的格子里缩）
+- `.crumb-count` / `.src-filter` 加 `white-space: nowrap`
+
+### 2. 滚动尾部停顿 1.6s → 3.2s
+用户要求"跳到滚动开头前的等待时间调长点"。
+```js
+const duration = Math.max(4, travel / PX_PER_SEC + 3.2);
+```
+速度仍是恒定 42px/s，只是滚到头后多停一会儿。
+
+### 3. 顺带修：搜索按钮把鼠标事件当关键词
+`$('search-btn').addEventListener('click', doSearch)` 直接把函数当 handler →
+`doSearch(MouseEvent)`，页面标题变成「[object PointerEvent]」。
+- 改成 `() => doSearch()`
+- `doSearch` 内部再兜一层：参数不是字符串就从输入框读

@@ -708,7 +708,9 @@ async function playIndex(i) {
 // 搜索 + 结果渲染
 // ---------------------------------------------------------------------------
 async function doSearch(preset) {
-  const kw = String(preset || $('search-input').value || '').trim();
+  // preset 必须是字符串（有些调用点会误把事件对象传进来）
+  const raw = typeof preset === 'string' ? preset : $('search-input').value;
+  const kw = String(raw || '').trim();
   if (!kw) return;
   switchView('search');
   if (state.mode === 'bili') return searchBiliDirect(kw);
@@ -2209,7 +2211,7 @@ document.querySelectorAll('.rail-btn').forEach((b) =>
 
 // 沉浸层：收起按钮 / 点击空白处 / Esc
 $('np-close')?.addEventListener('click', closeNow);
-$('search-btn').addEventListener('click', doSearch);
+$('search-btn').addEventListener('click', () => doSearch());   // 不能直接传 doSearch：会把 MouseEvent 当关键词
 
 // 搜索模式切换（平台两级 / B站直搜）
 document.querySelectorAll('#search-mode button').forEach((b) => {

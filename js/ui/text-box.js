@@ -93,7 +93,7 @@ export class TextBox {
     // 恒定速度：滚多快只跟像素数有关，长文本不会变慢
     const PX_PER_SEC = 42;
     const travel = overflow + 10;
-    const duration = Math.max(3, travel / PX_PER_SEC + 1.6);   // +1.6s 是尾部停顿
+    const duration = Math.max(4, travel / PX_PER_SEC + 3.2);   // +3.2s 尾部停顿（滚到头后多等一会儿）
     this.el.style.setProperty('--dur', duration.toFixed(2) + 's');
     this.el.classList.add('scrolling');
   }
