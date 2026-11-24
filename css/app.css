@@ -400,7 +400,16 @@ img { display: block; }
   border: none; color: var(--fg); cursor: pointer;
 }
 .result-row:hover, .song-row:hover { background: var(--bg-2); }
-.result-row.playing, .song-row.playing { color: var(--bg); background: var(--fg); }
+.result-row.playing, .song-row.playing,
+.result-row.is-active, .song-row.is-active {
+  color: var(--bg); background: var(--fg);
+}
+.result-row.playing .result-title, .song-row.playing .song-title,
+.result-row.playing .result-up, .song-row.playing .song-sub,
+.result-row.playing .result-dur, .song-row.playing .song-dur,
+.result-row.is-active .result-title, .song-row.is-active .song-title,
+.result-row.is-active .result-up, .song-row.is-active .song-sub,
+.result-row.is-active .result-dur, .song-row.is-active .song-dur { color: var(--bg); }
 
 .result-cover, .song-cover {
   width: 20px; height: 20px; flex: none;
@@ -1050,7 +1059,13 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
 }
 
 /* List 类统一的两个状态 */
-.list-item.is-selected { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--bg-2); }
+.list-item.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  /* 注意：这里不能设 background。
+     播放行(.playing/.is-active) 是「反色背景 + 深色文字」，
+     选中态再压一层深色背景就会变成黑底黑字。 */
+}
 .list-item.is-active,
 .list-item.is-active .result-title,
 .list-item.is-active .song-title,
@@ -1074,9 +1089,8 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
 /* 列表未拿到焦点时，选中框隐藏（键盘焦点在别的区）
    注意排除 .is-active：否则会把「正在播放」行的反色背景也清掉，
    深色文字落在深色页面上 = 黑底黑字看不见 */
-.result-list:not(.focused) .list-item.is-selected:not(.is-active) {
+.result-list:not(.focused) .list-item.is-selected {
   outline: none;
-  background: transparent;
 }
 
 /* 队列行：hover 才出现的「变更音源」按钮 */

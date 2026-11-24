@@ -1753,3 +1753,35 @@ const duration = Math.max(4, travel / PX_PER_SEC + 3.2);
 
 ### 待补
 B 站收藏夹列表（`renderBiliFavs` 的文件夹行）仍是 CSS 省略号，还没换。
+
+## v0.32.3 (2026-11-24) — 彻底修「选中行黑底黑字」
+
+### 根因
+选中态样式给行加了一层深色背景：
+```css
+.list-item.is-selected { background: var(--bg-2); }
+```
+而「正在播放」行是**反色背景 + 深色文字**：
+```css
+.result-row.playing { color: var(--bg); background: var(--fg); }
+```
+两者叠加时，`.list-item.is-selected` 的特异性/顺序压过 `.playing`，
+背景被覆盖成深色，文字仍是深色 → **黑底黑字**。
+
+### 修法
+**选中态只画描边，绝不改背景**：
+```css
+.list-item.is-selected {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  /* 不设 background：播放行的反色背景不能被盖掉 */
+}
+```
+- 普通行选中：描边 + 原本的透明背景 → 浅色文字正常
+- 播放行选中：描边 + 反色背景 + 深色文字 → 正常
+- 列表未聚焦时只隐藏描边，不动背景
+
+同时把 `.playing` / `.is-active` 的子元素（标题/副标题/时长）统一显式反色，避免继承。
+
+### 实测
+选中正在播放的那行：`row bg = rgb(200,208,220)`、`text = rgb(11,14,20)`，截图可见文字完整。
