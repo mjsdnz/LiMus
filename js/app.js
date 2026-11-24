@@ -383,6 +383,7 @@ async function startTrack(track) {
   }
   updatePlaylistView();
   saveQueue();
+  refreshSourceBtn(track);   // 传当前这首（Song），不依赖 state.index
 
   try {
     await source.load(track, config.audioQuality);
@@ -707,8 +708,8 @@ async function playIndex(i) {
 // ---------------------------------------------------------------------------
 // 搜索 + 结果渲染
 // ---------------------------------------------------------------------------
-async function doSearch() {
-  const kw = $('search-input').value.trim();
+async function doSearch(preset) {
+  const kw = String(preset || $('search-input').value || '').trim();
   if (!kw) return;
   switchView('search');
   if (state.mode === 'bili') return searchBiliDirect(kw);
@@ -804,6 +805,7 @@ function renderPlatformResults() {
   });
   list.setItems(state.songs);
   state.currentList = list;
+  paintFocus();
 }
 
 /** 二级：用平台歌曲信息找 B 站音源 */
@@ -828,7 +830,8 @@ async function openSongSources(song) {
 /** 二级结果：B 站音源列表（元数据来自平台歌曲） */
 function renderSourceResults(opts = {}) {
   const wrap = $('view-search');
-  const song = state.song;
+  // 不能用 state.song：它会被切歌/匹配等流程改写，导致"给上一首歌换音源"
+  const song = opts.song || state.song;
   wrap.innerHTML = '';
 
   const crumb = document.createElement('div');
@@ -854,8 +857,8 @@ function renderSourceResults(opts = {}) {
     <div class="crumb-song">
       <img alt="" />
       <div>
-        <div class="crumb-title">${esc(song.name)}</div>
-        <div class="crumb-meta">${esc(song.artist)}${song.album ? ' · ' + esc(song.album) : ''}</div>
+        <div class="crumb-title">${esc(song.name || song.title || '')}</div>
+        <div class="crumb-meta">${esc(song.artist || song.artistText || '')}${song.album ? ' · ' + esc(song.album) : ''}</div>
       </div>
     </div>
     <span class="crumb-count">${state.videos.length} 个音源</span>`;
@@ -921,6 +924,7 @@ function renderSourceResults(opts = {}) {
   const curBvid = state.queue[state.index]?.bvid;
   if (curBvid) list.setActive(state.videos.findIndex((v) => v.bvid === curBvid));
   state.currentList = list;
+  paintFocus();
 
   $('crumb-back').addEventListener('click', renderPlatformResults);
   markPlayingRow(state.queue[state.index]?.bvid);
@@ -1118,6 +1122,7 @@ function renderLocalFavs() {
   });
   list.setItems(tracks);
   state.currentList = list;
+  paintFocus();
 }
 
 // ---- B 站收藏夹（在线，只读）----
@@ -1717,17 +1722,18 @@ $('np-win-close')?.addEventListener('click', () => api.appWindow.close());
 // 变更音源：为一首已在队列里的歌重新挑 B 站视频（复用二级列表的渲染）
 // ---------------------------------------------------------------------------
 async function openSourcePicker(song) {
-  state.pickerSong = song;
-  state.song = song;
+  state.pickerSong = song;        // 只记录"这次在给谁换音源"
   goView('search');
-  loadingTip(`正在为「${song.title}」查找音源…`);
-  const res = await api.sourceSearch({ name: song.title, artist: song.artistText });
+  const songName = song.name || song.title || '';
+  const songArtist = song.artist || song.artistText || '';
+  loadingTip(`正在为「${songName}」查找音源…`);
+  const res = await api.sourceSearch({ name: songName, artist: songArtist });
   if (!res.ok) { toast('搜索失败：' + (res.error || '')); return; }
   state.videos = rankMusicResults(res.data || [], {
     filter: state.musicOnly,
-    targetSec: song.durationSec || 0,
+    targetSec: song.durationSec || song.duration || 0,
   });
-  renderSourceResults({ picker: true });
+  renderSourceResults({ picker: true, song });
   resetListCursor();
   focusPane('content');
 }
@@ -1848,18 +1854,29 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 // 播放中页面渲染 + 右键菜单
 // ---------------------------------------------------------------------------
 /** 把当前曲目画到「播放中」页面 */
-function refreshSourceBtn() {
+function refreshSourceBtn(track) {
   const btn = $('src-btn');
   if (!btn) return;
-  const song = state.queue[state.index];
+  // 显式传当前歌，不要用 state.queue[state.index]：
+  // 后者在 startTrack 的不同阶段指向不同对象，会把「上一首」绑进按钮闭包
+  const song = track || state.queue[state.index] || null;
+  // 入队之后传进来的才是合并好的 Song；用它覆盖 currentSong，
+  // 否则 paintNowPlaying 在 startTrack 开头记下的还是原始视频对象
+  if (song) state.currentSong = song;
   const n = song?.sources ? song.sources.length : 1;
-  btn.textContent = n > 1 ? `音源 ${song.activeSource + 1}/${n}` : '音源';
+  btn.textContent = n > 1 ? `音源 ${(song.activeSource || 0) + 1}/${n}` : '音源';
   btn.disabled = !song;
-  btn.onclick = (e) => { e.stopPropagation(); if (song) openSourcePicker(song); };
+  // 点击时再取一次：闭包里的 song 可能是上一次播放的（切歌/入队时序）
+  btn.onclick = (e) => {
+    e.stopPropagation();
+    const cur = state.currentSong || song;
+    if (cur) openSourcePicker(cur);
+  };
 }
 
 function paintNowPlaying(track) {
-  refreshSourceBtn();
+  if (track) state.currentSong = track;   // 播放链路唯一可靠的最新值
+
   if (track) setStatusBar(track.title + ' — ' + (track.artistText || ''));
   if (!track) return;
   applyCoverImg($('np-cover'), track);
@@ -2170,11 +2187,13 @@ document.querySelectorAll('#search-mode button').forEach((b) => {
 $('search-input').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
+  e.stopPropagation();        // 必须拦住冒泡：否则 document 的键盘树会把这次 Enter 当成「激活列表第一项」直接开播
   // 回车即离开输入框进入选择阶段：焦点交给内容区，↑↓ 直接选结果
+  const keyword = $('search-input').value.trim();
   $('search-input').blur();
   resetListCursor();
   focusPane('content');
-  doSearch();
+  if (keyword) doSearch(keyword);
 });
 
 // ---------------------------------------------------------------------------
@@ -2441,6 +2460,7 @@ api.appWindow?.onState?.((st) => {
   refreshLoginState();
   state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
   restoreQueue();
+  refreshSourceBtn(state.queue[state.index] || null);
   api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
   switchView('search');
   paintFocus();
@@ -2457,6 +2477,8 @@ if (localStorage.getItem('limus-debug') === '1') {
     source,
     getConfig: () => config,
     lyricLines: () => (state.lyricEngine && state.lyricEngine.lyrics ? state.lyricEngine.lyrics.length : -1),
+    pickSource: (i = state.index) => openSourcePicker(state.queue[i]),
+    srcBtnInfo: () => { const b = $('src-btn'); return { text: b?.textContent, hasHandler: typeof b?.onclick }; },
     lyricHead: () => (state.lyricEngine && state.lyricEngine.lyrics ? state.lyricEngine.lyrics.slice(0, 3) : []),
   };
 }

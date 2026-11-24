@@ -1631,3 +1631,43 @@ if (existingIdx >= 0) {
 
 选择流程与二级菜单一致：搜索该歌在 B 站的视频 → 列表 → 点选即切换到该音源并重播，
 **不会新增队列项**（因为合并进同一个 Song 的 sources）。
+
+## v0.31.1 (2026-11-24) — 修「全炸了」的一串连锁问题
+
+用户报障：点音源搜到上一首、搜 B 站音源卡住、音乐库和搜索表现不一致、搜索回车会切歌。
+
+### 1. 回车会切歌（真 bug）
+搜索框的回车处理器只写了 `e.preventDefault()`，**没有阻止冒泡**：
+事件继续冒到 document 的键盘树，而那时输入框已经 `blur()` 了（`typing` 判定为 false）→
+这次的 Enter 被当成「激活列表当前项」→ 刚搜完就直接开播第一首。
+- 加 `e.stopPropagation()`
+- 关键词在 blur 之前取出并通过参数传给 `doSearch(kw)`
+
+### 2. 点音源搜到上一首（真 bug，两层）
+- `refreshSourceBtn()` 原先在 `paintNowPlaying()` 里调用，而 `paintNowPlaying` 是 `startTrack`
+  **入队之前**调的 → 按钮闭包抓到的是上一首
+- 更深一层：`paintNowPlaying` 在 startTrack 开头拿到的 track 还是**原始视频对象**（不是合并后的 Song），
+  所以 `state.currentSong` 一开始也是错的
+
+修法：
+- `refreshSourceBtn(track)` 改为**显式传参**，并在入队完成后调用（此时 track 已是 Song）
+- 函数内用传入值覆盖 `state.currentSong`
+- 按钮的 onclick 在**点击时**再读 `state.currentSong`，不用闭包旧值
+
+### 3. Song 的字段名与渲染层不匹配（面包屑为空）
+`renderSourceResults` / `openSourcePicker` 读的是 `song.name` / `song.artist`，
+但 `Song` 上只有 `title` / `artistText` → 面包屑空白、搜索关键词为空。
+- 全部改成 `song.name || song.title`、`song.artist || song.artistText`
+
+### 4. 音乐库和搜索表现不一致（真 bug）
+各渲染函数在 `state.currentList = list` 之后**没有调用 `paintFocus()`**，
+导致列表容器缺 `.focused` 类 → CSS 把选中框隐藏了，看起来"音乐库不能选"。
+- `renderLocalFavs` / `renderPlatformResults` / `renderSourceResults` 渲染后统一 `paintFocus()`
+
+### 5. 恢复队列后「音源」按钮无 handler
+页面加载时 `restoreQueue()` 没有刷新按钮 → onclick 为 null。
+- init 里补 `refreshSourceBtn(state.queue[state.index] || null)`
+
+### 排查结论
+- 搜 B 站音源并没有真的卡住：接口直调返回 12 条、列表渲染 12 行
+- 键盘 ↑↓ 逻辑正常（合成 KeyboardEvent 验证 1→2→1）；测试里不动是 CDP 按键未送达，不是代码问题
