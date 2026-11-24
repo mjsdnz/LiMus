@@ -52,14 +52,10 @@
       </div>
       <div class="search-field">
         <input id="search-input" type="text" placeholder="搜歌曲 / 歌手 / 粘贴 B 站链接" spellcheck="false" />
+        <button id="search-btn" class="search-go" title="搜索（Enter）"><svg class="icon"><use href="#i-search"/></svg></button>
       </div>
-      <button id="search-btn" class="btn" title="搜索（Enter）"><svg class="icon"><use href="#i-search"/></svg></button>
-      <label class="pill-toggle" title="只保留音乐相关结果">
-        <input type="checkbox" id="music-only" checked />
-        <span class="pill-track"></span>
-        <span class="pill-label">音乐</span>
-      </label>
       <span class="spacer"></span>
+      <button id="palette-btn" class="btn" title="切换配色"><i class="swatch"></i><span id="palette-name">DEFAULT</span></button>
       <div class="win-controls">
         <button id="win-min" class="win-btn" title="最小化"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
         <button id="win-max" class="win-btn" title="最大化"><svg viewBox="0 0 12 12" width="10" height="10"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>
@@ -80,13 +76,7 @@
             <button class="rail-btn" data-view="playlist"><span class="n">03</span><span class="label">队列</span></button>
             <button class="rail-btn" data-view="settings"><span class="n">04</span><span class="label">设置</span></button>
           </div>
-          <div class="rail-foot">
-            <div class="hlp">ALT+方向 切区</div>
-            <div class="hlp">↑↓ 区内移动</div>
-            <div class="hlp">ENTER 进入</div>
-            <div class="hlp">ESC 返回</div>
-          </div>
-        </nav>
+</nav>
 
         <!-- 中：内容 -->
         <main id="content">
@@ -98,7 +88,7 @@
             <section id="view-settings" class="view">
           <div class="page-head">
             <h1>设置</h1>
-            <p>账号、音质与歌词来源</p>
+            
           </div>
 
           <div class="card">
@@ -118,10 +108,9 @@
               </div>
             </div>
             <div class="field" style="margin-top:8px">
-              <label for="cfg-sessdata">手动 SESSDATA（可选，留空则用上面的登录）</label>
+              <label for="cfg-sessdata">SESSDATA</label>
               <input id="cfg-sessdata" type="password" placeholder="从浏览器 Cookie 复制 SESSDATA" spellcheck="false" autocomplete="off" />
-              <div class="field-hint">扫码登录失败时可以粘这里；保存后立即生效</div>
-            </div>
+                          </div>
           </div>
 
           <div class="card">
@@ -136,8 +125,7 @@
                 <option value="os2">OS/2 · 青灰</option>
                 <option value="mono">Monochrome · 单色白</option>
               </select>
-              <div class="field-hint">切换立即生效，不需要重启</div>
-            </div>
+                          </div>
           </div>
 
           <div class="card">
@@ -187,8 +175,8 @@
               <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%2311151E'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%233A4353' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
             </div>
             <div class="meta">
-              <div id="track-title">未播放</div>
-              <div id="track-artist">从搜索开始，或打开 B站</div>
+              <div id="track-title">—</div>
+              <div id="track-artist">—</div>
             </div>
             <div id="dock-progress">
               <span id="time-cur">0:00</span>

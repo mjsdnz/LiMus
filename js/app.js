@@ -209,10 +209,10 @@ function updateQueueLine() {
     const next = state.queue[state.index + 1];
     let html = cur ? `<b>${esc(clip(cur.title, 18))}</b>` : '<span>—</span>';
     if (next) html += `<span class="sep">/</span><span>${esc(clip(next.title, 14))}</span>`;
-    el.innerHTML = html
-      + `<span class="qh" id="qh-open"> · ${state.queue.length} 首 &gt;</span>`;
+    el.innerHTML = html;
   }
-  $('qh-open')?.addEventListener('click', (e) => { e.stopPropagation(); toggleQueueDrawer(true); });
+  // 点队列这一整条就是打开抽屉（不再单独做一个小按钮）
+  el.onclick = () => toggleQueueDrawer(true);
 }
 
 // ---------------------------------------------------------------------------
@@ -723,7 +723,7 @@ async function searchBiliDirect(kw) {
   }
   state.keyword = kw;
   // 音乐相关性重排 + 过滤（"仅音乐"开关；过滤后不足 3 条自动放回全部）
-  state.results = rankMusicResults(res.data || [], { filter: $('music-only')?.checked !== false });
+  state.results = rankMusicResults(res.data || [], { filter: state.musicOnly });
   renderSearchResults();
   resetListCursor();        // 必须在 DOM 渲染之后，否则列表还没有行可选
 }
@@ -770,7 +770,7 @@ async function openSongSources(song) {
   }
   // 把这首歌的时长传给排序：时长接近的视频优先，差太多的压下去
   state.videos = rankMusicResults(res.data || [], {
-    filter: $('music-only')?.checked !== false,
+    filter: state.musicOnly,
     targetSec: song.durationSec || 0,
   });
   renderSourceResults();
@@ -785,6 +785,22 @@ function renderSourceResults() {
   wrap.innerHTML = '';
 
   const crumb = document.createElement('div');
+  // 音乐相关性过滤只在二级（B站视频列表）才有意义
+  const filterBtn = document.createElement('button');
+  filterBtn.className = 'src-filter' + (state.musicOnly ? ' on' : '');
+  filterBtn.textContent = '仅音乐';
+  filterBtn.title = '只显示与音乐相关的视频';
+  filterBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.musicOnly = !state.musicOnly;
+    filterBtn.classList.toggle('on', state.musicOnly);
+    // 重新打分排序，不必回后端
+    state.videos = rankMusicResults(state.videos.map(({ musicScore, musicReasons, ...rest }) => rest), {
+      filter: state.musicOnly,
+      targetSec: state.song?.durationSec || 0,
+    });
+    renderSourceResults();
+  });
   crumb.className = 'search-crumb';
   crumb.innerHTML = `
     <button class="crumb-back" id="crumb-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>平台结果</span></button>
@@ -795,14 +811,15 @@ function renderSourceResults() {
         <div class="crumb-meta">${esc(song.artist)}${song.album ? ' · ' + esc(song.album) : ''}</div>
       </div>
     </div>
-    <span class="crumb-count">找到 ${state.videos.length} 个 B 站音源</span>`;
+    <span class="crumb-count">${state.videos.length} 个音源</span>`;
+  crumb.appendChild(filterBtn);      // 音乐过滤只在二级出现
   applyCoverImg(crumb.querySelector('img'), { coverNet: song.cover });
   wrap.appendChild(crumb);
 
   if (!state.videos.length) {
     const tip = document.createElement('div');
     tip.className = 'empty-tip';
-    tip.textContent = '这首歌在 B 站没找到音源。试试「B站直搜」或换一首。';
+    tip.textContent = '没找到音源';
     wrap.appendChild(tip);
   }
 
@@ -2231,7 +2248,7 @@ api.appWindow?.onState?.((st) => {
   startSpec();
   updateQueueLine();
   bindPaletteButton();
-  $('view-search').innerHTML = '<div class="empty-tip">搜索 B 站音乐视频，或打开「B站浏览器」一键收听</div>';
+  $('view-search').innerHTML = '<div class="empty-tip">输入关键词开始搜索</div>';
 })();
 
 // 调试钩子（仅 localStorage 显式开启）：localStorage.setItem('limus-debug','1') 后刷新

@@ -163,21 +163,35 @@ img { display: block; }
 .segmented button:hover { color: var(--fg); }
 .segmented button.active { color: var(--bg); background: var(--fg); }
 
-/* 搜索框（内联，无边框，与顶栏融为一体） */
+/* 搜索框：一个有边框的整体，放大镜在框内右侧（竖线分隔） */
 .search-field {
-  display: flex; align-items: center;
-  flex: 1 1 auto; min-width: 80px; max-width: 520px;
-  height: 100%;
-  padding: 0 10px;
+  display: flex; align-items: stretch;
+  flex: 1 1 auto; min-width: 120px; max-width: 560px;
+  height: 24px;
+  margin: 0 6px;
+  border: 1px solid var(--line);
+  background: var(--bg-3);
+  padding-left: 8px;
 }
+.search-field:focus-within { border-color: var(--accent); }
 .search-field input {
   flex: 1; min-width: 0;
   height: 100%; padding: 0;
   background: transparent; border: none; outline: none;
   color: var(--fg);
   caret-color: var(--accent);
+  font-size: 14px;
 }
 .search-field input::placeholder { color: var(--fg-faint); }
+.search-go {
+  flex: none; width: 28px;
+  display: grid; place-items: center;
+  border: none; border-left: 1px solid var(--line);
+  color: var(--fg-dim);
+  background: transparent;
+}
+.search-go:hover { color: var(--bg); background: var(--fg); }
+.search-go .icon { width: 12px; height: 12px; }
 /* 光标：不用动画，静态方括号表示可输入 */
 .search-field .caret { display: none; }
 
@@ -191,6 +205,12 @@ img { display: block; }
 }
 .bar-top .btn:hover { color: var(--bg); background: var(--fg); }
 .bar-top .btn .icon { width: 11px; height: 11px; }
+#palette-btn .swatch {
+  width: 8px; height: 8px;
+  background: var(--accent);
+  border: 1px solid var(--fg-faint);
+}
+#palette-btn:hover .swatch { border-color: var(--bg-2); }
 
 /* 勾选框：方形 [x] */
 .pill-toggle {
@@ -464,6 +484,13 @@ img { display: block; }
 .crumb-title { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-meta { font-size: 12.5px; color: var(--fg-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumb-count { margin-left: auto; flex: none; font-size: 12.5px; color: var(--fg-faint); }
+.src-filter {
+  flex: none; height: 18px; padding: 0 8px;
+  border: 1px solid var(--line);
+  color: var(--fg-faint); font-size: 11px;
+}
+.src-filter:hover { color: var(--fg); border-color: var(--fg-dim); }
+.src-filter.on { color: var(--bg); background: var(--fg-dim); border-color: var(--fg-dim); }
 
 .fav-tabs { display: flex; margin-bottom: 6px; border: 1px solid var(--line); }
 .fav-tab {
