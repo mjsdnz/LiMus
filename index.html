@@ -43,7 +43,7 @@
   <div id="app">
 
     <!-- ======================= 顶栏 ======================= -->
-    <div class="bar bar-top">
+    <div class="bar bar-top" id="topbar">
       <div id="brand" title="LiMus"></div>
       <span class="sep">|</span>
       <div class="segmented" id="search-mode" role="tablist">
@@ -110,7 +110,7 @@
           <div class="card">
             <div class="card-head">
               <span class="card-title">B 站账号</span>
-              <span class="badge badge-dim" id="login-badge">未登录</span>
+              <span class="badge badge-dim" id="login-badge-card">未登录</span>
             </div>
             <div class="account-row">
               <img id="login-face" class="account-face hidden" alt="" />
@@ -122,6 +122,11 @@
                 <button id="bili-login-btn" class="btn btn-primary">登录 B 站</button>
                 <button id="bili-logout-btn" class="btn btn-ghost hidden">退出</button>
               </div>
+            </div>
+            <div class="field" style="margin-top:8px">
+              <label for="cfg-sessdata">手动 SESSDATA（可选，留空则用上面的登录）</label>
+              <input id="cfg-sessdata" type="password" placeholder="从浏览器 Cookie 复制 SESSDATA" spellcheck="false" autocomplete="off" />
+              <div class="field-hint">扫码登录失败时可以粘这里；保存后立即生效</div>
             </div>
           </div>
 
@@ -250,8 +255,9 @@
            不能用"状态切换 app-region"（Windows 下不可靠），所以独立于顶栏常驻 -->
       <div class="np-drag-strip" aria-hidden="true"></div>
 
-      <!-- 顶部操作区：默认隐藏，鼠标移到窗口顶部时整体浮现 -->
-      <div id="np-topbar" class="np-topbar" aria-hidden="true">
+      <!-- 顶部操作区：常驻（TUI 里状态与操作用户应一眼可见） -->
+      <div id="np-topbar" class="np-topbar">
+        <span class="np-label">NOW PLAYING</span>
         <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
 
         <div class="np-top-right">
@@ -292,7 +298,7 @@
     </div>
 
     <!-- 底部控制栏：默认隐藏，鼠标移到窗口底部才浮现 -->
-    <div id="np-bottombar" class="np-bottombar" aria-hidden="true">
+    <div id="np-bottombar" class="np-bottombar">
       <div class="npb-progress">
         <span id="npb-cur">0:00</span>
         <input id="npb-progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
@@ -320,10 +326,11 @@
 
   <!-- 全屏可视化（从沉浸层开关唤出） -->
   <div id="viz-full" class="viz-full" aria-hidden="true">
-    <canvas id="viz-canvas"></canvas>
+    <canvas id="viz-canvas" style="display:none"></canvas>
+    <div class="viz-chars" id="viz-chars"></div>
 
     <!-- 调试台：算法 / 动态 / 图形 / 参数 四列 -->
-    <button id="viz-lab-btn" class="viz-lab-btn" title="可视化调试台">⚙ 调试台</button>
+    <button id="viz-lab-btn" class="viz-lab-btn hidden" title="可视化调试台">⚙ 调试台</button>
     <aside id="viz-lab" class="viz-lab" aria-hidden="true">
       <div class="lab-head">
         <h4>可视化调试台</h4>

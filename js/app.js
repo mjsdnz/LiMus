@@ -204,10 +204,11 @@ function updateQueueLine() {
   if (!state.queue.length) {
     el.innerHTML = '<span>空</span><span class="qh" id="qh-open">打开 &gt;</span>';
   } else {
+    const clip = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
     const cur = state.queue[state.index];
     const next = state.queue[state.index + 1];
-    let html = cur ? `<b>${esc(cur.title)}</b>` : '<span>—</span>';
-    if (next) html += `<span class="sep">/</span><span>${esc(next.title)}</span>`;
+    let html = cur ? `<b>${esc(clip(cur.title, 18))}</b>` : '<span>—</span>';
+    if (next) html += `<span class="sep">/</span><span>${esc(clip(next.title, 14))}</span>`;
     el.innerHTML = html
       + `<span class="qh" id="qh-open"> · ${state.queue.length} 首 &gt;</span>`;
   }
@@ -898,7 +899,7 @@ function markPlayingRow(bvid) {
 function updatePlaylistView() {
   updateQueueLine();
   const wrap = $('view-playlist');
-  wrap.innerHTML = `<div class="page-head"><h1>队列</h1><p>${state.queue.length} 首 · 当前第 ${state.index + 1} 首</p></div>`;
+  wrap.innerHTML = `<div class="page-head"><h1>队列</h1><p></p></div>`;
   if (!state.queue.length) {
     wrap.insertAdjacentHTML('beforeend', '<div class="empty-tip">队列是空的<br/>去搜索歌曲，或在 B站浏览器里点「收听此视频」</div>');
     return;
@@ -1184,12 +1185,88 @@ function isVizOpen() {
   return !!el && el.classList.contains('open');
 }
 
+// ---------------------------------------------------------------------------
+// 全屏可视化：字符频谱（和主界面底部同一种语言，只是字更大、列更多）
+// ---------------------------------------------------------------------------
+let vizCharRaf = null;
+
+function startVizChars() {
+  const el = $('viz-chars');
+  if (!el) return;
+  const COLS = 110;      // 列数
+  const ROWS = 14;       // 每列格数（决定频谱最大高度）
+  el.innerHTML = Array.from({ length: COLS }, () =>
+    '<div class="vcol">' + '<i> </i>'.repeat(ROWS) + '</div>'
+  ).join('');
+  const cols = [...el.children].map((c) => [...c.children]);
+  const smooth = new Array(COLS).fill(0);
+  const shown = new Array(COLS).fill(-1);   // 已渲染的格数，避免每帧全量写 DOM
+
+  let analyser = null;
+  let freq = null;
+  let envMax = 0.25;     // 自适应参考峰值：安静段落也有起伏，响时也不整片冲顶
+
+  const loop = () => {
+    vizCharRaf = requestAnimationFrame(loop);
+    if (!analyser) {
+      try {
+        analyser = source.getAnalyser();
+        freq = new Uint8Array(analyser.frequencyBinCount);
+      } catch { return; }
+    }
+    analyser.getByteFrequencyData(freq);
+    const bins = freq.length;
+    const playing = source.playing;
+
+    let framePeak = 0;
+    if (playing) {
+      for (let b = 0; b < bins * 0.55; b++) if (freq[b] > framePeak) framePeak = freq[b];
+      framePeak /= 255;
+    }
+    envMax = Math.max(framePeak, envMax * 0.992, 0.08);
+
+    for (let i = 0; i < COLS; i++) {
+      let v = 0;
+      if (playing) {
+        const lo = Math.floor(Math.pow(i / COLS, 1.7) * bins * 0.55);
+        const hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / COLS, 1.7) * bins * 0.55));
+        let peak = 0;
+        for (let b = lo; b < hi && b < bins; b++) if (freq[b] > peak) peak = freq[b];
+        const norm = Math.min(1, (peak / 255) / envMax);
+        // 倾斜补偿：高频天然弱，不然右边整片空白
+        v = Math.pow(norm, 0.8) * (0.7 + 0.5 * Math.pow(i / COLS, 0.5));
+      }
+      if (!playing) v = 0.08;
+      smooth[i] += (v - smooth[i]) * (v > smooth[i] ? 0.55 : 0.20);
+
+      // 填充格数（最低保持 1 格，看起来是"待机基线"）
+      const lit = Math.max(1, Math.min(ROWS, Math.round(smooth[i] * ROWS)));
+      if (lit === shown[i]) continue;
+      shown[i] = lit;
+      const col = cols[i];
+      for (let r = 0; r < ROWS; r++) {
+        const cell = col[r];            // column-reverse：r=0 是最底格
+        const on = r < lit;
+        const ch = on ? '█' : '·';
+        if (cell.textContent !== ch) cell.textContent = ch;
+        cell.classList.toggle('on', on && r >= lit - 3);   // 顶部三格高亮
+      }
+    }
+  };
+  loop();
+}
+
+function stopVizChars() {
+  if (vizCharRaf) cancelAnimationFrame(vizCharRaf);
+  vizCharRaf = null;
+}
+
 function openViz() {
   const el = $('viz-full');
   if (!el) return;
   el.classList.add('open');
   el.setAttribute('aria-hidden', 'false');
-  startVisualizer();
+  startVizChars();
 }
 
 function closeViz() {
@@ -1197,7 +1274,7 @@ function closeViz() {
   if (!el) return;
   el.classList.remove('open');
   el.setAttribute('aria-hidden', 'true');
-  stopVisualizer();
+  stopVizChars();
 }
 
 function toggleViz() { if (isVizOpen()) closeViz(); else openViz(); }
@@ -1438,14 +1515,8 @@ document.addEventListener('click', (e) => {
 
 $('viz-close')?.addEventListener('click', closeViz);
 
-// Esc：先关可视化，再收沉浸层
-document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  const menu = $('np-viz-menu');
-  if (menu && !menu.hidden) { toggleVizMenu(false); return; }
-  if (isVizOpen()) { closeViz(); return; }
-  if (isNowOpen()) closeNow();
-});
+// Esc 的处理已合并进「键盘焦点树」的全局分支，避免两个监听器各关一层
+// （之前这里留了一份旧实现，一次 ESC 会同时关掉可视化和沉浸层）
 
 // ---- 沉浸层：鼠标到窗口顶部才显示窗口控制 ----
 (() => {
@@ -1581,10 +1652,15 @@ function renderAccount(info = {}) {
   const loggedIn = info.loggedIn ?? !!config.hasSession;
   // 先缓存头像 URL，卡片和导航轨都用它（之前顺序错了，卡片拿不到）
   if (info.face) state.accountFace = String(info.face).replace(/^http:/, 'https:');
-  const badge = $('login-badge');
-  if (badge) {
-    badge.textContent = loggedIn ? (info.vip ? '大会员' : '已登录') : '未登录';
-    badge.className = 'badge ' + (loggedIn ? 'badge-ok' : 'badge-dim');
+  // 顶栏状态位 + 设置卡片徽标（两个独立元素，之前是同一个 ID 导致设置页永远显示未登录）
+  const badgeText = loggedIn ? (info.vip ? '大会员' : '已登录') : '未登录';
+  for (const id of ['login-badge', 'login-badge-card']) {
+    const b = $(id);
+    if (!b) continue;
+    b.textContent = badgeText;
+    if (b.classList.contains('badge')) {
+      b.className = 'badge ' + (loggedIn ? 'badge-ok' : 'badge-dim');
+    }
   }
   const name = $('login-name');
   if (name) name.textContent = loggedIn ? (info.uname || '已登录') : '未登录';
@@ -1748,7 +1824,7 @@ function trackMenuItems(track, opts = {}) {
 function renderQueueDrawer() {
   const list = $('qd-list');
   if (!list) return;
-  $('qd-count').textContent = `${state.queue.length} 首 · 当前第 ${state.index + 1} 首`;
+  $('qd-count').textContent = `${state.index + 1}/${state.queue.length}`;
   if (!state.queue.length) {
     list.innerHTML = '<div class="empty-tip">队列是空的<br/>去搜索歌曲，或在 B站浏览器里点「收听此视频」</div>';
     return;
@@ -2031,10 +2107,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === '/') { e.preventDefault(); $('search-input').focus(); return; }
   if (e.code === 'Space') { e.preventDefault(); $('btn-play').click(); return; }
   if (e.key === 'Escape') {
-    // 逐层收起：先关浮层，再把焦点退回上级
-    if (document.querySelector('#now-layer.open')) { closeNow(); return; }
+    // 逐层收起：**从最上层往下**收，可视化和队列抽屉都叠在沉浸层之上
     if (document.querySelector('.viz-full.open')) { closeViz(); return; }
     if (document.querySelector('#queue-drawer.open')) { toggleQueueDrawer(false); return; }
+    if (document.querySelector('#now-layer.open')) { closeNow(); return; }
     if (pane !== 'nav') { focusPane('nav'); return; }
     return;
   }
