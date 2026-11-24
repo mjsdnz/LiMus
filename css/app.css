@@ -118,7 +118,7 @@ img { display: block; }
 /* 顶栏 / 状态栏 */
 .bar {
   display: flex; align-items: center;
-  gap: 0;
+  gap: 2px;
   padding: 0 8px;
   white-space: nowrap; overflow: hidden;
   background: var(--bg);
@@ -133,7 +133,7 @@ img { display: block; }
 .bar-top .win-controls,
 .bar-top .pill-toggle { -webkit-app-region: no-drag; }
 .bar-bot { border-top: 1px solid var(--line); background: var(--bg-2); font-size: 12.5px; color: var(--fg-faint); gap: 10px; }
-.bar .sep { color: var(--fg-faint); padding: 0 8px; }
+.bar .sep { color: var(--fg-faint); padding: 0 6px; }
 .bar .k { color: var(--fg-dim); font-size: 16px; }
 .bar .spacer { margin-left: auto; }
 .bar .key {
@@ -168,7 +168,7 @@ img { display: block; }
   display: flex; align-items: center;
   flex: 1 1 auto; min-width: 80px; max-width: 520px;
   height: 100%;
-  padding: 0 4px;
+  padding: 0 10px;
 }
 .search-field input {
   flex: 1; min-width: 0;
@@ -183,7 +183,7 @@ img { display: block; }
 
 /* 顶栏按钮：无边框，hover 变亮 */
 .bar-top .btn {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: 5px;
   height: 20px; padding: 0 8px;
   color: var(--fg-dim); font-size: 16px;
   border: none;
@@ -191,10 +191,17 @@ img { display: block; }
 }
 .bar-top .btn:hover { color: var(--bg); background: var(--fg); }
 .bar-top .btn .icon { width: 11px; height: 11px; }
+.bar-top .btn.icon-only { padding: 0 7px; }
+#palette-btn .swatch {
+  width: 8px; height: 8px;
+  background: var(--accent);
+  border: 1px solid var(--fg-faint);
+}
+#palette-btn:hover .swatch { border-color: var(--bg-2); }
 
 /* 勾选框：方形 [x] */
 .pill-toggle {
-  display: inline-flex; align-items: center; gap: 4px;
+  display: inline-flex; align-items: center; gap: 5px;
   height: 20px; padding: 0 8px;
   color: var(--fg-dim); font-size: 16px;
   cursor: pointer; white-space: nowrap;
@@ -938,6 +945,9 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
 /* 窄窗口：逐级收窄，但尽量保留「正在播放」——它是进沉浸层的入口 */
+@media (max-width: 1050px) {
+  #login-badge { display: none; }     /* 窄窗口靠账号面板看状态，顶栏让位给搜索 */
+}
 @media (max-width: 1100px) {
   .main-tiles { grid-template-columns: minmax(140px, 16ch) minmax(0, 1fr) minmax(220px, 300px); }
   .bottom-tiles { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); }

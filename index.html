@@ -50,22 +50,22 @@
         <button data-mode="platform" class="active" role="tab">平台</button>
         <button data-mode="bili" role="tab">B站</button>
       </div>
-      <label class="k" for="search-input" style="padding-left:8px">搜索：</label>
       <div class="search-field">
-        <input id="search-input" type="text" placeholder="歌曲 / 歌手 / B站链接" spellcheck="false" />
-        <span class="caret" aria-hidden="true"></span>
+        <input id="search-input" type="text" placeholder="搜歌曲 / 歌手 / 粘贴 B 站链接" spellcheck="false" />
       </div>
-      <button id="search-btn" class="btn" title="搜索">搜索</button>
-      <label class="pill-toggle" title="按音乐相关性过滤">
+      <button id="search-btn" class="btn" title="搜索（Enter）"><svg class="icon"><use href="#i-search"/></svg></button>
+      <label class="pill-toggle" title="只保留音乐相关结果">
         <input type="checkbox" id="music-only" checked />
         <span class="pill-track"></span>
-        <span class="pill-label">仅音乐</span>
+        <span class="pill-label">音乐</span>
       </label>
-      <button id="mini-browser-btn" class="btn" title="打开 B 站浏览器">B站</button>
+      <button id="mini-browser-btn" class="btn icon-only" title="打开 B 站浏览器">
+        <svg class="icon"><use href="#i-external"/></svg>
+      </button>
       <span class="spacer"></span>
       <span class="k" id="login-badge">未登录</span>
       <span class="sep">|</span>
-      <button id="palette-btn" class="btn" title="切换配色">调色板 DEFAULT</button>
+      <button id="palette-btn" class="btn" title="切换配色"><i class="swatch"></i><span id="palette-name">DEFAULT</span></button>
       <div class="win-controls">
         <button id="win-min" class="win-btn" title="最小化"><svg viewBox="0 0 12 12" width="10" height="10"><path d="M2 6h8" stroke="currentColor" stroke-width="1.2"/></svg></button>
         <button id="win-max" class="win-btn" title="最大化"><svg viewBox="0 0 12 12" width="10" height="10"><rect x="2.5" y="2.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></button>

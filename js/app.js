@@ -223,7 +223,8 @@ function bindPaletteButton() {
   if (!btn) return;
   const refresh = () => {
     const t = document.body.dataset.theme || 'default';
-    btn.textContent = '调色板 ' + t.toUpperCase();
+    const nameEl = $('palette-name');
+    if (nameEl) nameEl.textContent = t.toUpperCase();   // 只显示色名，前面有颜色方块
   };
   btn.addEventListener('click', () => {
     const cur = document.body.dataset.theme || 'default';
