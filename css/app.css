@@ -174,15 +174,20 @@ img { display: block; }
   padding-left: 8px;
 }
 .search-field:focus-within { border-color: var(--accent); }
-.search-field input {
+/* 用 ID 提高优先级：否则会被后面的 input[type="text"] 通用规则覆盖，
+   变成「框里再套一个带边框的输入框」，整体错位 */
+#search-input {
   flex: 1; min-width: 0;
   height: 100%; padding: 0;
-  background: transparent; border: none; outline: none;
+  background: transparent;
+  border: none;
+  outline: none;
   color: var(--fg);
   caret-color: var(--accent);
   font-size: 14px;
 }
-.search-field input::placeholder { color: var(--fg-faint); }
+#search-input::placeholder { color: var(--fg-faint); }
+#search-input:focus { border: none; }
 .search-go {
   flex: none; width: 28px;
   display: grid; place-items: center;
