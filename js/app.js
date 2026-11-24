@@ -2036,7 +2036,7 @@ const PANE_NEIGHBORS = {
 const PANE_HINTS = {
   nav:     '↑↓ 视图   ENTER 进入',
   content: '↑↓ 选行   ENTER 播放   ← 回导航   ESC 升层',
-  now:     '←→ 切歌   ENTER 播放暂停   ↑↓ 音量   ESC 升层',
+  now:     'ENTER 进入沉浸式   ←→ 切歌   ↑↓ 音量   ESC 升层',
   queue:   'ENTER 打开队列   ← 回播放   ESC 升层',
 };
 
@@ -2148,7 +2148,13 @@ document.addEventListener('keydown', (e) => {
   if (pane === 'now') {
     if (e.key === 'ArrowLeft') { e.preventDefault(); $('btn-prev').click(); }
     else if (e.key === 'ArrowRight') { e.preventDefault(); $('btn-next').click(); }
-    else if (e.key === 'Enter') { e.preventDefault(); $('btn-play').click(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      // ENTER 进沉浸式（SPACE 已经是全局播放暂停，这里不重复）
+      // 已经身处沉浸层时，ENTER 退回播放暂停
+      if (document.querySelector('#now-layer.open')) $('btn-play').click();
+      else openNow();
+    }
     else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
       const el = $('volume');

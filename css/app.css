@@ -937,12 +937,19 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* 窄窗口 */
-@media (max-width: 1000px) {
-  .main-tiles { grid-template-columns: 15ch minmax(0, 1fr) 26ch; }
-  .bottom-tiles { grid-template-columns: minmax(0, 1fr) 26ch; }
+/* 窄窗口：逐级收窄，但尽量保留「正在播放」——它是进沉浸层的入口 */
+@media (max-width: 1100px) {
+  .main-tiles { grid-template-columns: minmax(140px, 16ch) minmax(0, 1fr) minmax(220px, 300px); }
+  .bottom-tiles { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); }
 }
 @media (max-width: 860px) {
-  .main-tiles { grid-template-columns: 14ch minmax(0, 1fr); }
-  #now-pane { display: none; }
+  .main-tiles { grid-template-columns: 14ch minmax(0, 1fr) minmax(180px, 220px); }
+  .bottom-tiles { grid-template-columns: minmax(0, 1fr) minmax(180px, 220px); }
+  #now-pane > .pane-body.now { padding: 8px; gap: 4px; }
+}
+@media (max-width: 620px) {
+  /* 再窄就只能放弃播放列了，此时用全局 SPACE + 顶部入口 */
+  .main-tiles { grid-template-columns: 12ch minmax(0, 1fr); }
+  .bottom-tiles { grid-template-columns: minmax(0, 1fr); }
+  #now-pane, #queue-pane { display: none; }
 }
