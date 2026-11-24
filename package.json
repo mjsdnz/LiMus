@@ -1,7 +1,7 @@
 {
   "name": "limus",
   "productName": "LiMus",
-  "version": "0.33.0",
+  "version": "0.34.3",
   "description": "LiMus — 基于 B 站视频音源的桌面音乐播放器",
   "author": "mjsdnz",
   "main": "electron-main.js",
