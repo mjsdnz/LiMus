@@ -9,7 +9,6 @@ import { TextBox } from './ui/text-box.js';
 import { List } from './ui/list.js';
 import { Song, SongQueue } from './model/song.js';
 import { BiliSource } from './bili-source.js';
-import { Visualizer, DEFAULT_PARAMS } from './visualizer.js';
 import { LyricsEngine } from './lyrics-engine.js';
 
 const $ = (id) => document.getElementById(id);
@@ -275,7 +274,6 @@ function openNow() {
   refreshNpFavBtn();
   layer.classList.add('open');
   layer.setAttribute('aria-hidden', 'false');
-  startVisualizer();
 }
 
 function closeNow() {
@@ -284,7 +282,6 @@ function closeNow() {
   layer.classList.remove('open');
   layer.setAttribute('aria-hidden', 'true');
   closeViz();
-  stopVisualizer();
 }
 
 function isNowOpen() {
@@ -1317,58 +1314,6 @@ function refreshNpFavBtn() {
 // ---------------------------------------------------------------------------
 // 可视化：「播放中」页面的画布（进出该页面时启停）
 // ---------------------------------------------------------------------------
-function ensureVisualizer() {
-  if (state.visualizer) return state.visualizer;
-  const canvas = $('viz-canvas');
-  if (!canvas) return null;
-  // Visualizer 期望 audioEngine.getFrequencyData()；用 analyser 包装
-  const analyser = source.getAnalyser();
-  const buf = new Uint8Array(analyser.frequencyBinCount);
-  const tbuf = new Float32Array(analyser.fftSize);
-  // 左右声道（延迟创建，只有 Lissajous 类插件真正读取时才有开销）
-  let stereoRef = null;
-  const engineLike = {
-    audioContext: analyser.context,
-    getFrequencyData() {
-      analyser.getByteFrequencyData(buf);
-      return buf;
-    },
-    getTimeDomainData() {
-      // 浮点精度（-1..1）：8 位数据在安静段落只有几级台阶，放大后成锯齿
-      analyser.getFloatTimeDomainData(tbuf);
-      return tbuf;
-    },
-    getAnalyserNode() { return analyser; },
-    getStereoData() {
-      try {
-        if (!stereoRef) stereoRef = source.getStereoAnalysers();
-        return source.getStereoFloatData(stereoRef);
-      } catch { return null; }
-    },
-  };
-  state.visualizer = new Visualizer(canvas, engineLike, {
-    mode: 'local',
-    pluginName: currentVizStyle(),
-    mapping: localStorage.getItem('limus-viz-mapping') || 'adaptive',
-    envelope: localStorage.getItem('limus-viz-envelope') || 'asym',
-  });
-  applyVizStyle(currentVizStyle());
-  return state.visualizer;
-}
-
-function startVisualizer() {
-  // 只在「全屏可视化」打开时运行
-  if (!isVizOpen()) return;
-  const viz = ensureVisualizer();
-  if (viz) viz.start();
-}
-
-function stopVisualizer() {
-  if (state.visualizer) state.visualizer.stop();
-}
-
-source.on('play', () => { if (isVizOpen()) startVisualizer(); });
-source.on('pause', () => stopVisualizer());
 
 // ---- 全屏可视化（默认关闭，打开即全屏）----
 function isVizOpen() {
@@ -1470,239 +1415,8 @@ function closeViz() {
 
 function toggleViz() { if (isVizOpen()) closeViz(); else openViz(); }
 
-// 可视化抽屉：样式单选 + 全屏开关
-const VIZ_STYLES = [
-  { id: 'surface', label: '粘性面' },
-  { id: 'bars', label: '凹槽柱' },
-  { id: 'wave', label: '浮雕波' },
-  { id: 'circular', label: '环形点' },
-  { id: 'mirror', label: '镜像柱' },
-  { id: 'oscilloscope', label: '示波器' },
-  { id: 'lissajous', label: '矢量示波器' },
-];
-
-function currentVizStyle() {
-  return localStorage.getItem('limus-viz-style') || 'surface';
-}
-
-function applyVizStyle(id) {
-  const style = VIZ_STYLES.find((s) => s.id === id) || VIZ_STYLES[0];
-  localStorage.setItem('limus-viz-style', style.id);
-  if (state.visualizer) state.visualizer.setPlugin(style.id);
-  renderVizMenu();
-  renderVizLab();
-}
-
-function renderVizMenu() {
-  const menu = $('np-viz-menu');
-  if (!menu) return;
-  const cur = currentVizStyle();
-  const full = isVizOpen();
-  menu.innerHTML = VIZ_STYLES.map((st) => `
-    <div class="menu-item${st.id === cur ? ' selected' : ''}" data-style="${st.id}">
-      <svg class="icon icon-sm"><use href="#i-${st.id === cur ? 'check' : 'disc'}"/></svg><span>${st.label}</span>
-    </div>`).join('')
-    + '<div class="menu-sep"></div>'
-    + `<div class="menu-item" id="viz-menu-full">
-         <svg class="icon icon-sm"><use href="#i-${full ? 'collapse' : 'expand'}"/></svg><span>${full ? '退出全屏' : '全屏显示'}</span>
-       </div>`;
-}
-
-function toggleVizMenu(force) {
-  const menu = $('np-viz-menu');
-  if (!menu) return;
-  const show = force ?? menu.hidden;
-  menu.hidden = !show;
-  if (show) renderVizMenu();
-}
-
-// ---------------------------------------------------------------------------
-// 可视化调试台：分析算法 / 动态包络 / 图形样式 三者独立切换
-// ---------------------------------------------------------------------------
-// 插件自带的参数声明（与 viz-plugins/*.js 里的 params 对应）
-const PLUGIN_PARAMS = {
-  surface: { 'surface.amp': ['振幅', 0.05, 0.6, 0.01], 'surface.gap': ['上下间距', 0.05, 0.45, 0.01], 'surface.sigma': ['平滑核宽', 0.6, 4, 0.05], 'surface.line': ['线宽', 0.5, 6, 0.1] },
-  bars: { 'bars.width': ['柱宽占比', 0.2, 0.95, 0.01], 'bars.pad': ['上下留白', 0, 0.15, 0.005], 'bars.gravity': ['峰值下落', 0, 0.05, 0.001] },
-  wave: { 'wave.amp': ['振幅', 0.05, 0.6, 0.01], 'wave.line': ['线宽', 0.5, 10, 0.1] },
-  circular: { 'circular.radius': ['半径占比', 0.15, 0.48, 0.01], 'circular.dot': ['点大小', 0.3, 3, 0.05] },
-  mirror: { 'mirror.width': ['柱宽占比', 0.2, 0.95, 0.01], 'mirror.amp': ['高度占比', 0.1, 0.48, 0.01] },
-  oscilloscope: { 'osc.amp': ['振幅', 0.05, 0.5, 0.01], 'osc.gain': ['增益上限', 1, 400, 1], 'osc.line': ['线宽', 0.5, 10, 0.1] },
-  milkdrop: { 'md.texture': ['纹理比例', 0.5, 1, 0.05], 'md.blend': ['预设过渡', 0, 10, 0.5] },
-  lissajous: { 'lj.radius': ['半径占比', 0.1, 0.5, 0.01], 'lj.gain': ['增益上限', 1, 400, 1], 'lj.window': ['采样窗口', 64, 1024, 32] },
-};
-// 算法 / 动态 对应的参数组
-const MAP_PARAMS = {
-  linear: [],
-  log: ['map.fMin', 'map.fMax', 'map.power', 'map.tilt'],
-  adaptive: ['map.noise', 'map.hiUp', 'map.hiDown', 'map.power', 'map.tilt'],
-  pink: ['map.noise', 'map.hiUp', 'map.hiDown', 'map.power', 'map.pinkGain'],
-};
-const ENV_PARAMS = {
-  lerp: ['env.attack', 'env.decay'],
-  asym: ['env.attack', 'env.decay'],
-  peak: ['env.attack', 'env.decay', 'env.gravity'],
-};
-// 参数显示名与范围
-const PARAM_META = {
-  'map.fMin': ['下限频率', 20, 500, 10],
-  'map.fMax': ['上限频率', 1000, 20000, 500],
-  'map.noise': ['噪声阈值', 0, 60, 1],
-  'map.hiUp': ['带宽扩张', 0.01, 1, 0.01],
-  'map.hiDown': ['带宽收缩', 0, 0.3, 0.005],
-  'map.power': ['幅度指数', 0.4, 2, 0.05],
-  'map.tilt': ['高频倾斜', 0, 1.5, 0.05],
-  'map.pinkGain': ['Pink 强度', 0, 1.2, 0.05],
-  'env.attack': ['上升系数', 0.05, 1, 0.05],
-  'env.decay': ['下落系数', 0.01, 1, 0.01],
-  'env.gravity': ['峰值重力', 0, 0.05, 0.001],
-};
-
-function paramMeta(key) {
-  if (PARAM_META[key]) return PARAM_META[key];
-  const p = PLUGIN_PARAMS[currentVizStyle()]?.[key];
-  return p ? p : [key, 0, 1, 0.01];
-}
-
-function buildParamRow(key) {
-  const [label, min, max, step] = paramMeta(key);
-  const val = state.visualizer ? state.visualizer.params?.[key] : DEFAULT_PARAMS[key];
-  const shown = typeof val === 'number' ? val : '';
-  return `<div class="param-row">
-    <span class="param-name" title="${label}（${min} ~ ${max}）">${label}</span>
-    <input class="param-input" type="number" data-key="${key}"
-           min="${min}" max="${max}" step="${step}" value="${shown}">
-  </div>`;
-}
-
-function renderParamColumn() {
-  const box = $('lab-params');
-  if (!box) return;
-  const mapping = localStorage.getItem('limus-viz-mapping') || 'adaptive';
-  const envelope = localStorage.getItem('limus-viz-envelope') || 'asym';
-  const style = currentVizStyle();
-
-  const mapKeys = MAP_PARAMS[mapping] || [];
-  const envKeys = ENV_PARAMS[envelope] || [];
-  const styleKeys = Object.keys(PLUGIN_PARAMS[style] || {});
-
-  let html = '';
-  if (mapKeys.length) {
-    html += '<div class="param-group">算法参数</div>' + mapKeys.map(buildParamRow).join('');
-  }
-  if (envKeys.length) {
-    html += '<div class="param-group">动态参数</div>' + envKeys.map(buildParamRow).join('');
-  }
-  if (styleKeys.length) {
-    html += '<div class="param-group">图形参数</div>' + styleKeys.map(buildParamRow).join('');
-  }
-  box.innerHTML = html || '<div class="param-group">无参数</div>';
-}
-
-function renderVizLab() {
-  const mapping = localStorage.getItem('limus-viz-mapping') || 'adaptive';
-  const envelope = localStorage.getItem('limus-viz-envelope') || 'asym';
-  const mark = (sel, val) => {
-    document.querySelectorAll(`${sel} .lab-opt`).forEach((b) => b.classList.toggle('active', b.dataset.v === val));
-  };
-  mark('#lab-mapping', mapping);
-  mark('#lab-envelope', envelope);
-  mark('#lab-style', currentVizStyle());
-  renderParamColumn();
-  refreshPresetName();
-}
-
-function toggleVizLab(force) {
-  const lab = $('viz-lab');
-  if (!lab) return;
-  const open = force ?? !lab.classList.contains('open');
-  lab.classList.toggle('open', open);
-  if (open) renderVizLab();
-}
-
-$('viz-lab-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleVizLab(); });
-$('viz-lab-close')?.addEventListener('click', () => toggleVizLab(false));
-
-// Milkdrop 换预设（预设库有上千个，逐个看）
-function refreshPresetName() {
-  const el = $('lab-preset-name');
-  const plug = state.visualizer?.plugin;
-  if (!el) return;
-  const name = plug && typeof plug.getPresetName === 'function' ? plug.getPresetName() : '—';
-  el.textContent = name === '—' ? '' : '当前：' + name;
-}
-$('lab-next-preset')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  const plug = state.visualizer?.plugin;
-  if (!plug || typeof plug.nextPreset !== 'function') {
-    toast('先切到 Milkdrop 图形');
-    return;
-  }
-  plug.nextPreset(2.5);
-  refreshPresetName();
-});
-
-// 参数输入：即时生效
-$('lab-params')?.addEventListener('change', (e) => {
-  const input = e.target.closest('.param-input');
-  if (!input) return;
-  const key = input.dataset.key;
-  const raw = Number(input.value);
-  if (!isFinite(raw)) return;
-  const [label, min, max] = paramMeta(key);
-  state.visualizer?.setParam(key, raw);
-  // 回写实际生效值：超范围会被钳制，不回写用户会以为填进去的就是生效值
-  const applied = state.visualizer?.params?.[key];
-  if (typeof applied === 'number') input.value = applied;
-  if (typeof applied === 'number' && Math.abs(applied - raw) > 1e-9) {
-    toast(`${label} 限制在 ${min}~${max}，已取 ${applied}`);
-  } else {
-    toast(`${label} = ${applied}`);
-  }
-});
-
-// 重置全部参数
-$('lab-param-reset')?.addEventListener('click', (e) => {
-  e.stopPropagation();
-  if (!state.visualizer) return;
-  localStorage.removeItem('limus-viz-params');
-  Object.assign(state.visualizer.params, DEFAULT_PARAMS);
-  renderParamColumn();
-  toast('参数已重置');
-});
-
-$('viz-lab')?.addEventListener('click', (e) => {
-  const btn = e.target.closest('.lab-opt');
-  if (!btn) return;
-  const group = btn.parentElement.id;
-  const val = btn.dataset.v;
-  if (group === 'lab-mapping') {
-    localStorage.setItem('limus-viz-mapping', val);
-    state.visualizer?.setMapping(val);
-    toast('算法：' + btn.querySelector('b').textContent);
-  } else if (group === 'lab-envelope') {
-    localStorage.setItem('limus-viz-envelope', val);
-    state.visualizer?.setEnvelope(val);
-    toast('动态：' + btn.querySelector('b').textContent);
-  } else if (group === 'lab-style') {
-    applyVizStyle(val);
-    toast('图形：' + btn.querySelector('b').textContent);
-  }
-  renderVizLab();
-});
-
-// 可视化样式菜单已删除（canvas 插件被字符频谱取代），按钮直接开全屏
+// 沉浸层顶栏「可视化」按钮 → 直接开关全屏字符频谱
 $('np-viz-menu-btn')?.addEventListener('click', (e) => { e.stopPropagation(); toggleViz(); });
-
-$('np-viz-menu')?.addEventListener('click', (e) => {
-  const item = e.target.closest('.menu-item');
-  if (!item) return;
-  if (item.id === 'viz-menu-full') { toggleViz(); }
-  toggleVizMenu(false);
-});
-
-document.addEventListener('click', (e) => {
-  if (!e.target.closest('.viz-menu-wrap')) toggleVizMenu(false);
-});
 
 $('viz-close')?.addEventListener('click', closeViz);
 

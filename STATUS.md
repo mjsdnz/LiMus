@@ -1,6 +1,6 @@
 # LiMus 当前状态
 
-> 更新时间：2026-11-24 · 版本 v0.32.4
+> 更新时间：2026-11-24 · 版本 v0.33.0
 
 ## 一、定位
 
@@ -50,13 +50,11 @@ TUI 平铺 + Departure Mono（拉丁）+ GNU Unifont 16px（中日韩点阵）�
 
 ## 四、已知问题与待办
 
-### 死代码（不影响运行，但占体积）
-| 项 | 体积 | 说明 |
-|---|---|---|
-| `js/visualizer.js` | 24K | Canvas 可视化插件宿主，字符频谱后不再使用 |
-| `js/viz-plugins/` | 56K | 9 个插件（surface/bars/wave/circular/mirror/oscilloscope/lissajous/milkdrop/theme） |
-| `viz-lab` 调试台 | — | 四列参数面板，对字符频谱无意义，按钮已隐藏 |
-| `updateMarquee` / `scrollToRow` | — | 被 TextBox / List 取代的旧函数 |
+### ~~死代码~~（已于 v0.33.0 清理）
+- 删除 `js/visualizer.js`（24K）与 `js/viz-plugins/`（56K，9 个插件）
+- 删除 `viz-lab` 调试台（HTML 面板 + JS 逻辑 + 40 余条 CSS 规则）
+- 移除 `butterchurn` / `butterchurn-presets` 依赖与两个 script 标签
+- CSP 从 `script-src 'self' 'unsafe-eval'` 收紧回 `'self'`（Milkdrop 才需要 eval）
 
 ### 功能缺口
 - B 站收藏夹**文件夹内容**页仍是旧的 `forEach` 渲染（未接 List）

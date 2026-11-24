@@ -1785,3 +1785,28 @@ B 站收藏夹列表（`renderBiliFavs` 的文件夹行）仍是 CSS 省略号�
 
 ### 实测
 选中正在播放的那行：`row bg = rgb(200,208,220)`、`text = rgb(11,14,20)`，截图可见文字完整。
+
+## v0.33.0 (2026-11-24) — 清理可视化插件死代码
+
+字符频谱取代 Canvas 插件后，整套可视化插件系统已经没有任何调用点，全部删除。
+
+### 删除清单
+| 项 | 体积/规模 |
+|---|---|
+| `js/visualizer.js` | 24K（Visualizer 宿主 + 参数系统 + 映射/包络算法） |
+| `js/viz-plugins/` | 56K（surface / bars / wave / circular / mirror / oscilloscope / lissajous / milkdrop / theme） |
+| `viz-lab` 调试台 | HTML 面板 + `renderVizLab`/`renderParamColumn`/`toggleVizLab` 等 + 40 余条 CSS |
+| `ensureVisualizer` / `startVisualizer` / `stopVisualizer` | 以及 `source.on('play'/'pause')` 里的调用 |
+| `VIZ_STYLES` / `applyVizStyle` / `currentVizStyle` / `renderVizMenu` / `toggleVizMenu` | 样式选择与菜单 |
+| `PLUGIN_PARAMS` / `MAP_PARAMS` / `ENV_PARAMS` / `PARAM_META` | 参数元数据 |
+| `butterchurn` + `butterchurn-presets` 依赖与两个 `<script>` | Milkdrop 遗留 |
+| CSP `'unsafe-eval'` | Milkdrop 预设编译需要，现已不需要 |
+
+### 踩的坑
+删「可视化抽屉」整块时，把 `#np-viz-menu-btn` 的事件绑定也一起删掉了
+（它恰好落在删除区间内）→ 全屏可视化按钮点了没反应。
+补回绑定后验证通过。
+
+### 验证（CDP 全链路）
+搜索 30 条 → 进二级 3 条 → 播放 → 沉浸层 → 全屏 110 列频谱 → 关闭，
+全程 0 异常。`app.js` 从 2,363 行降到 2,247 行。

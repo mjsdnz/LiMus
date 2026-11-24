@@ -2,12 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
   <title>LiMus</title>
   <link rel="stylesheet" href="css/app.css" />
   <!-- Milkdrop 可视化（MIT，WebGL） -->
-  <script defer src="node_modules/butterchurn/lib/butterchurn.min.js"></script>
-  <script defer src="node_modules/butterchurn-presets/lib/butterchurnPresets.min.js"></script>
 </head>
 <body>
   <!-- ===== 图标集：统一 1.75 线性描边 ===== -->
@@ -303,62 +301,9 @@
 
   <!-- 全屏可视化（从沉浸层开关唤出） -->
   <div id="viz-full" class="viz-full" aria-hidden="true">
-    <canvas id="viz-canvas" style="display:none"></canvas>
     <div class="viz-chars" id="viz-chars"></div>
 
     <!-- 调试台：算法 / 动态 / 图形 / 参数 四列 -->
-    <button id="viz-lab-btn" class="viz-lab-btn hidden" title="可视化调试台">⚙ 调试台</button>
-    <aside id="viz-lab" class="viz-lab" aria-hidden="true">
-      <div class="lab-head">
-        <h4>可视化调试台</h4>
-        <button id="viz-lab-close" class="icon-btn" title="收起"><svg class="icon"><use href="#i-close"/></svg></button>
-      </div>
-
-      <div class="lab-cols">
-        <div class="lab-col">
-          <div class="lab-title">算法</div>
-          <div class="lab-opts" id="lab-mapping">
-            <button class="lab-opt" data-v="linear"><b>线性切分</b><i>旧做法</i></button>
-            <button class="lab-opt" data-v="log"><b>对数固定</b><i>40Hz–10kHz</i></button>
-            <button class="lab-opt" data-v="adaptive"><b>自适应</b><i>跟音源带宽</i></button>
-            <button class="lab-opt" data-v="pink"><b>Pink 加权</b><i>+斜坡补偿</i></button>
-          </div>
-        </div>
-
-        <div class="lab-col">
-          <div class="lab-title">动态</div>
-          <div class="lab-opts" id="lab-envelope">
-            <button class="lab-opt" data-v="lerp"><b>单向平滑</b><i>升降同速</i></button>
-            <button class="lab-opt" data-v="asym"><b>快起慢落</b><i>打击感</i></button>
-            <button class="lab-opt" data-v="peak"><b>峰值保持</b><i>+帽缓降</i></button>
-          </div>
-        </div>
-
-        <div class="lab-col">
-          <div class="lab-title">图形</div>
-          <div class="lab-opts" id="lab-style">
-            <button class="lab-opt" data-v="surface"><b>粘性面</b></button>
-            <button class="lab-opt" data-v="bars"><b>凹槽柱</b></button>
-            <button class="lab-opt" data-v="wave"><b>浮雕波</b></button>
-            <button class="lab-opt" data-v="circular"><b>环形点</b></button>
-            <button class="lab-opt" data-v="mirror"><b>镜像柱</b></button>
-            <button class="lab-opt" data-v="oscilloscope"><b>示波器</b></button>
-            <button class="lab-opt" data-v="lissajous"><b>矢量示波器</b></button>
-          </div>
-        </div>
-
-        <div class="lab-col lab-col-params">
-          <div class="lab-title">参数 <span id="lab-param-reset" class="lab-reset" title="全部恢复默认">重置</span></div>
-          <div id="lab-params"></div>
-        </div>
-      </div>
-
-      <div class="lab-foot">
-        <button id="lab-next-preset" class="lab-btn">下一个 Milkdrop 预设</button>
-        <span id="lab-preset-name" class="lab-preset"></span>
-      </div>
-      <p class="lab-hint">参数可直接输入数值，逐次微调即时生效。</p>
-    </aside>
 
     <button id="viz-close" class="viz-close" title="关闭可视化（Esc）">
       <svg class="icon"><use href="#i-collapse"/></svg>
