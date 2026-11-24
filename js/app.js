@@ -422,6 +422,11 @@ async function startTrack(track) {
       track.netSongId = matched.netSongId || null;
       track.qqSongMid = matched.qqSongMid || null;
       track.songSource = matched.songSource || null;
+      // 网易云搜索接口已经不返回专辑封面了，匹配到 id 后补一次详情
+      if (!track.coverNet && track.netSongId) {
+        const d = await api.netSongDetail(track.netSongId).catch(() => null);
+        if (d && d.cover) { track.coverNet = d.cover; track.albumText = d.album || track.albumText; }
+      }
       applyCoverImg($('cover-thumb'), track);
       $('track-title').textContent = track.title;
       $('track-artist').textContent = track.artistText;
@@ -837,7 +842,8 @@ function renderSourceResults() {
     if (track.coverBili) { rowCover.src = track.coverBili; rowCover.onerror = () => applyCoverImg(rowCover, track); }
     else applyCoverImg(rowCover, track);
     row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
-    row.addEventListener('dblclick', () => startTrack(track));
+    // 一级行单击是「进入二级找音源」，二级行单击就直接播放（保持"点一下往下走"的一致语义）
+    row.addEventListener('click', () => startTrack(track));
     wrap.appendChild(row);
   });
 
@@ -890,7 +896,8 @@ function renderSearchResults() {
       <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
     applyCoverImg(row.querySelector('.result-cover'), track);
     row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
-    row.addEventListener('dblclick', () => startTrack(track));
+    // 一级行单击是「进入二级找音源」，二级行单击就直接播放（保持"点一下往下走"的一致语义）
+    row.addEventListener('click', () => startTrack(track));
     wrap.appendChild(row);
   });
   markPlayingRow(state.queue[state.index]?.bvid);

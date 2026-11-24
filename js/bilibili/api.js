@@ -365,23 +365,49 @@ async function sourceSearch({ name, artist, limit = 12 }) {
 }
 /** 网易云搜索（公开实例）。失败返回 []（matcher 对空结果降级） */
 async function netSearch(keyword) {
+  // 用 cloudsearch 而不是 search：/search 接口已经不返回专辑封面（album.picUrl 缺失），
+  // /cloudsearch 返回 al.picUrl，字段更全，省掉逐条补详情的请求。
+  const pick = (j) => (j?.result?.songs || []).map(s => ({
+    id: s.id,
+    name: s.name || '',
+    artist: (s.artists || s.ar || []).map(a => a.name).join('/'),
+    durationSec: Math.round((s.duration ?? s.dt ?? 0) / 1000),
+    cover: s.al?.picUrl || s.album?.picUrl || '',
+    album: s.al?.name || s.album?.name || '',
+  }));
   try {
-    const res = await fetch(`${NETEASE_BASE}/search?keywords=${encodeURIComponent(keyword)}&type=1`, {
+    let res = await fetch(`${NETEASE_BASE}/cloudsearch?keywords=${encodeURIComponent(keyword)}&type=1&limit=30`, {
+      headers: { 'User-Agent': UA },
+    });
+    if (res.ok) {
+      const list = pick(await res.json());
+      if (list.length) return list;
+    }
+    // 兜底：cloudsearch 不可用时回退老接口（此时封面可能为空，播放时会按 id 补）
+    res = await fetch(`${NETEASE_BASE}/search?keywords=${encodeURIComponent(keyword)}&type=1`, {
       headers: { 'User-Agent': UA },
     });
     if (!res.ok) return [];
-    const j = await res.json();
-    const songs = j?.result?.songs || [];
-    return songs.map(s => ({
-      id: s.id,
-      name: s.name || '',
-      artist: (s.artists || []).map(a => a.name).join('/'),
-      durationSec: Math.round((s.duration || 0) / 1000),
-      cover: s.album?.picUrl || '',
-      album: s.album?.name || '',
-    }));
+    return pick(await res.json());
   } catch (e) {
     return [];
+  }
+}
+
+/** 网易云单曲详情：搜索接口缺字段时按 id 补封面 */
+async function netSongDetail(id) {
+  try {
+    const res = await fetch(`${NETEASE_BASE}/song/detail?ids=${id}`, { headers: { 'User-Agent': UA } });
+    if (!res.ok) return null;
+    const j = await res.json();
+    const s = (j?.songs || [])[0];
+    if (!s) return null;
+    return {
+      cover: s.al?.picUrl || s.album?.picUrl || '',
+      album: s.al?.name || s.album?.name || '',
+    };
+  } catch {
+    return null;
   }
 }
 
@@ -471,6 +497,7 @@ const handlers = {
   musicSearch: ({ keyword }) => musicSearch(keyword),
   sourceSearch: ({ name, artist, limit }) => sourceSearch({ name, artist, limit }),
   netLyric: ({ id }) => netLyric(id),
+  netSongDetail: ({ id }) => netSongDetail(id),
   qqSearch: ({ keyword }) => qqSearch(keyword),
   qqLyric: ({ songmid }) => qqLyric(songmid),
 };

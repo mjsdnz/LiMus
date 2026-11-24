@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('biliAPI', {
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),
   netLyric: (id) => callBili('netLyric', { id }),
+  netSongDetail: (id) => callBili('netSongDetail', { id }),
   // 一级搜索：平台合并结果；二级搜索：按平台歌曲找 B 站音源
   musicSearch: (keyword) => callBili('musicSearch', { keyword }),
   sourceSearch: (song) => callBili('sourceSearch', song),
