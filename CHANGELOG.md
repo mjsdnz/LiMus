@@ -1810,3 +1810,24 @@ B 站收藏夹列表（`renderBiliFavs` 的文件夹行）仍是 CSS 省略号�
 ### 验证（CDP 全链路）
 搜索 30 条 → 进二级 3 条 → 播放 → 沉浸层 → 全屏 110 列频谱 → 关闭，
 全程 0 异常。`app.js` 从 2,363 行降到 2,247 行。
+
+## v0.33.1 (2026-11-24) — 构建前排查 + 打包
+
+### 构建前发现的问题
+| # | 问题 | 处理 |
+|---|---|---|
+| 1 | `build.files` 没包含 `fonts/` → 安装包里没有 Departure Mono / Unifont，装完会退回系统字体，TUI 效果全丢 | 加 `fonts/**/*` |
+| 2 | `package.json` 版本停在 `0.2.0`，与 CHANGELOG（v0.33.0）脱节，MSI 文件名也不对 | 对齐到 `0.33.0` |
+| 3 | 旧入口 `js/main.js`（1710 行）及其整条依赖树无任何活代码引用，且仍在 import 已删除的 `visualizer.js`，但会被 `js/**/*` 打进包 | 删除 |
+| 4 | `fonts/zpix.ttf` / `zpix.woff2` 为 77/82 字节坏占位，无引用 | 删除 |
+
+### 删除清单（遗留架构，共 ~200K）
+`js/main.js`、`js/audio-engine.js`、`js/playback-state.js`、`js/cover-extractor.js`、
+`js/sources/`（11 个：music-source / source-manager / netease / qq / kugou / spotify / local /
+mpris / smtc / lyrics-fetcher）、`css/style.css`、`css/desktop.css`。
+
+活代码收敛为：`js/app.js`、`bili-source`、`lyrics-engine`、`bilibili/{api,matcher,relevance,title-parser}`、
+`ui/{list,text-box}`、`model/song`、`css/app.css`。
+
+### 产物
+`dist/LiMus 0.33.0.msi`（81.8 MB）。`app.asar` 27 项，字体 4 个文件齐全，无遗留文件、无 node_modules。
