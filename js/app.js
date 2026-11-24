@@ -51,11 +51,17 @@ function toast(msg, ms = 2600) {
 // 播放队列持久化：重启恢复（音频地址是时效签名 URL，不存，播放时重取）
 function saveQueue() {
   try {
-    const slim = state.queue.map(t => ({
-      bvid: t.bvid, cid: t.cid, title: t.title, rawTitle: t.rawTitle,
-      artistText: t.artistText, duration: t.duration, pic: t.pic,
-      coverNet: t.coverNet, confidence: t.confidence,
-    }));
+    const slim = state.queue.map((t) => {
+      const base = {
+        key: t.key || Song.keyOf(t),
+        title: t.title, artistText: t.artistText, duration: t.duration,
+        coverNet: t.coverNet, netSongId: t.netSongId, qqSongMid: t.qqSongMid,
+        songSource: t.songSource, canonical: t.canonical,
+      };
+      return t instanceof Song
+        ? { ...base, activeSource: t.activeSource, sources: t.sources }
+        : { ...base, bvid: t.bvid, cid: t.cid, rawTitle: t.rawTitle, sources: [t], activeSource: 0 };
+    });
     localStorage.setItem('bm-queue', JSON.stringify({ queue: slim, index: state.index }));
   } catch (e) { /* 配额/序列化失败忽略 */ }
 }
@@ -66,15 +72,10 @@ function restoreQueue() {
     if (!raw) return;
     const { queue, index } = JSON.parse(raw);
     if (Array.isArray(queue) && queue.length) {
-      // 旧数据可能已存在重复（历史 bug），恢复时按 bvid 去重
-      const seen = new Set();
-      state.queue = queue.filter((t) => {
-        const k = t && t.bvid;
-        if (!k || seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      });
-      state.index = Math.min(Math.max(0, index), queue.length - 1);
+      // 恢复成 Song（同 key 合并），兼容旧的纯 track 数据
+      const q = SongQueue.fromJSON(queue);
+      state.queue = q.items;
+      state.index = Math.min(Math.max(0, index), Math.max(0, state.queue.length - 1));
       updatePlaylistView();
     }
   } catch (e) { /* 损坏则忽略 */ }
@@ -208,7 +209,7 @@ function updateQueueLine() {
   if (!state.queue.length) {
     el.innerHTML = '<span>空</span><span class="qh" id="qh-open">打开 &gt;</span>';
   } else {
-    const clip = (t, n) => (t.length > n ? t.slice(0, n) + '…' : t);
+    const clip = (t, n) => { const s = String(t || ''); return s.length > n ? s.slice(0, n) + '…' : s; };
     const cur = state.queue[state.index];
     const next = state.queue[state.index + 1];
     let html = cur ? `<b>${esc(clip(cur.title, 18))}</b>` : '<span>—</span>';
@@ -358,19 +359,27 @@ async function startTrack(track) {
   refreshNpFavBtn();
   markPlayingRow(track.bvid);
 
-  // 队列去重按 bvid：搜索结果/收藏页每次渲染都会新建 track 对象，
-  // 用对象引用判断会把同一个视频反复插进队列（用户实测的重复 bug）
-  const existingIdx = state.queue.findIndex((t) => t.bvid === track.bvid);
+  // 队列去重按「歌」而不是「视频」：
+  // 同一首歌在 B 站有很多视频（不同 UP / MV / 完整版），它们应该合并成一条，
+  // 各自作为这首歌的「音源」备选，而不是在队列里各占一行。
+  const songKey = Song.keyOf(track);
+  const existingIdx = state.queue.findIndex((t) => (t.key || Song.keyOf(t)) === songKey);
   if (existingIdx >= 0) {
-    // 已在队列：复用队列里的对象（保持队列内唯一），合并最新元数据
-    const existing = state.queue[existingIdx];
-    Object.assign(existing, track);
-    track = existing;
+    let song = state.queue[existingIdx];
+    if (!(song instanceof Song)) {
+      song = new Song(song);            // 旧数据升级
+      state.queue[existingIdx] = song;
+    }
+    song.addSource(track);              // 合并音源
+    const idx = song.sources.findIndex((x) => x.bvid === track.bvid);
+    if (idx >= 0) song.switchSource(idx);  // 切到这次点的那个视频
+    track = song;
     state.index = existingIdx;
   } else {
-    // 从搜索直接点播：插入到当前索引之后
-    state.queue.splice(state.index + 1, 0, track);
+    const song = new Song(track);
+    state.queue.splice(state.index + 1, 0, song);
     state.index++;
+    track = song;
   }
   updatePlaylistView();
   saveQueue();
@@ -667,6 +676,15 @@ if (volumeEl) {
 
 // 点播放条左侧（封面/歌名）→ 打开「播放中」页面
 $('dock-track').addEventListener('click', () => openNow());
+// 播放面板右键：为当前这首歌换一个 B 站音源
+$('dock-track').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const song = state.queue[state.index];
+  if (!song) return;
+  showContextMenu(e.clientX, e.clientY, [
+    { label: '变更音源', icon: 'i-search', action: () => openSourcePicker(song) },
+  ]);
+});
 // 队列抽屉的入口已移到「队列」面板本身，这个按钮从播放面板移除
 $('dock-fav').addEventListener('click', () => {
   const cur = state.queue[state.index];
@@ -808,7 +826,7 @@ async function openSongSources(song) {
 }
 
 /** 二级结果：B 站音源列表（元数据来自平台歌曲） */
-function renderSourceResults() {
+function renderSourceResults(opts = {}) {
   const wrap = $('view-search');
   const song = state.song;
   wrap.innerHTML = '';
@@ -887,10 +905,16 @@ function renderSourceResults() {
       if (track.coverBili) { img.src = track.coverBili; img.onerror = () => applyCoverImg(img, track); }
       else applyCoverImg(img, track);
 
-      row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
+      row.querySelector('.row-play').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (opts.picker) applyNewSource(song, v);
+        else startTrack(track);
+      });
       return row;
     },
-    onActivate: (v) => startTrack(makeTrackFromSong(song, v)),   // 双击 / Enter
+    onActivate: (v) => (opts.picker
+      ? applyNewSource(song, v)
+      : startTrack(makeTrackFromSong(song, v))),   // 双击 / Enter
   });
   list.setItems(state.videos);
   // 高亮当前正在播放的那个音源
@@ -1669,6 +1693,41 @@ $('np-win-close')?.addEventListener('click', () => api.appWindow.close());
 // 迷你浏览器（内置 webview）已移除：打开 B 站一律走系统默认浏览器
 
 // ---------------------------------------------------------------------------
+// 变更音源：为一首已在队列里的歌重新挑 B 站视频（复用二级列表的渲染）
+// ---------------------------------------------------------------------------
+async function openSourcePicker(song) {
+  state.pickerSong = song;
+  state.song = song;
+  goView('search');
+  loadingTip(`正在为「${song.title}」查找音源…`);
+  const res = await api.sourceSearch({ name: song.title, artist: song.artistText });
+  if (!res.ok) { toast('搜索失败：' + (res.error || '')); return; }
+  state.videos = rankMusicResults(res.data || [], {
+    filter: state.musicOnly,
+    targetSec: song.durationSec || 0,
+  });
+  renderSourceResults({ picker: true });
+  resetListCursor();
+  focusPane('content');
+}
+
+/** picker 模式下选中某个视频：并入这首歌的音源并立刻切换播放 */
+async function applyNewSource(song, v) {
+  const track = makeTrackFromSong(song, v);
+  song.addSource(track);
+  const idx = song.sources.findIndex((x) => x.bvid === track.bvid);
+  if (idx >= 0) song.switchSource(idx);
+  const qIdx = state.queue.indexOf(song);
+  if (qIdx >= 0) {
+    state.index = qIdx;
+    updatePlaylistView();
+    saveQueue();
+  }
+  toast(`已切换音源：${v.title.slice(0, 18)}`);
+  await startTrack(song);
+}
+
+// ---------------------------------------------------------------------------
 // 设置视图
 // ---------------------------------------------------------------------------
 /** 设置页回填（新结构去掉了手动 SESSDATA 输入，字段缺失时跳过） */
@@ -1879,13 +1938,31 @@ function renderQueueDrawer() {
   }
   list.innerHTML = state.queue.map((t, i) => {
     const cur = i === state.index;
+    const n = t.sources ? t.sources.length : 1;
     return `<div class="qd-row${cur ? ' playing' : ''}" data-i="${i}">
       <img class="qd-cover" src="${esc(t.coverNet || t.coverBili || '')}" alt="" onerror="this.style.visibility='hidden'">
-      <div class="qd-main"><div class="qd-title">${esc(t.title)}</div><div class="qd-sub">${esc(t.artistText || '')}</div></div>
+      <div class="qd-main">
+        <div class="qd-title">${esc(t.title)}</div>
+        <div class="qd-sub">${esc(t.artistText || '')}${n > 1 ? ` · ${n} 个音源` : ''}</div>
+      </div>
       <span class="qd-dur">${fmtTime(t.duration || 0)}</span>
       <button class="qd-remove" title="移除" data-remove="${i}"><svg class="icon"><use href="#i-close"/></svg></button>
     </div>`;
   }).join('');
+
+  // 右键：变更音源 / 移除
+  list.querySelectorAll('.qd-row').forEach((row) => {
+    row.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const i = Number(row.dataset.i);
+      const song = state.queue[i];
+      if (!song) return;
+      showContextMenu(e.clientX, e.clientY, [
+        { label: '变更音源', icon: 'i-search', action: () => openSourcePicker(song) },
+        { label: '从此队列移除', icon: 'i-close', danger: true, action: () => removeFromQueue(i) },
+      ]);
+    });
+  });
 }
 
 function toggleQueueDrawer(force) {

@@ -1572,3 +1572,37 @@ new TextBox({ text, fontSize, width, height, selected })
 ### 踩坑
 - 两次批量替换静默失败（`paintFocus` / `resetListCursor` 文本没匹配上但没有断言），
   导致 List 初始 `selectedIndex` 一直是 -1、选中框不显示。改用 `edit` 逐处确认。
+
+## v0.30.0 (2026-11-24) — 队列按「歌」去重 + 变更音源
+
+### Song 接入队列
+入队不再按 bvid 去重，而是按 **`Song.keyOf()`（平台身份）**：
+```js
+const songKey = Song.keyOf(track);
+const existingIdx = state.queue.findIndex(t => (t.key || Song.keyOf(t)) === songKey);
+if (existingIdx >= 0) {
+  song.addSource(track);                       // 并入这首歌的音源池
+  song.switchSource(该视频下标);                // 切到这次点的那个
+} else {
+  state.queue.splice(state.index + 1, 0, new Song(track));
+}
+```
+持久化也改成存 `{ key, sources, activeSource }`，`restoreQueue()` 用 `SongQueue.fromJSON()` 重建（兼容旧的纯 track 数据）。
+
+**验证**：同一首歌连点第 1、2 个视频 → 队列始终 1 条，`sources` 从 1 变 2，`activeSource` 跟着切。
+
+### 变更音源
+- **队列行右键** → `变更音源` / `从此队列移除`
+- **播放面板右键** → `变更音源`
+- 点击后复用二级搜索的渲染（`renderSourceResults({ picker: true })`），
+  选中任一个视频 → `applyNewSource()`：并入音源池、切换、立刻重播，**不会新增队列项**
+- 队列行副标题会显示「N 个音源」
+
+**验证**：为同一首歌切换第 3 个音源 → `sources: 3`、`activeSource: 2`、bvid 更新、队列仍 1 条、播放正常。
+
+### 修掉的两个集成 bug
+1. `.row-play` 按钮没有区分 picker 模式，点它就 `startTrack()` 新建队列项 → 已在按钮回调里判 `opts.picker`
+2. `updateQueueLine` 的 `clip()` 没防 undefined，队列项缺 title 时抛错 → 加了字符串兜底
+
+### 待接
+收藏列表（`loadFavsView`）还没换成 List 类，目前仍是旧的一组事件绑定。
