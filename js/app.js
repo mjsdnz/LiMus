@@ -2130,7 +2130,7 @@ const PANE_HINTS = {
   nav:     '↑↓ 视图   ENTER 进入',
   content: '↑↓ 选行   ENTER 播放   ← 回导航   ESC 升层',
   now:     'ENTER 进入沉浸式   ←→ 切歌   ↑↓ 音量   ESC 升层',
-  queue:   '↑↓ 选曲   ENTER 播放   → 展开队列   ← 回内容   ESC 升层',
+  queue:   '↑↓ 选曲   ENTER 播放   → 展开队列   ← 收起   ESC 升层',
 };
 
 let paneIdx = 0;
@@ -2288,8 +2288,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); list.activate(); }
-    else if (e.key === 'ArrowRight') { e.preventDefault(); toggleQueueDrawer(true); }   // 抽屉从右边滑出
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('content'); }
+    // → / ← 是一对：展开 / 收起抽屉。面板间移动只归 Alt+方向，普通 ← 不再跳焦点
+    else if (e.key === 'ArrowRight') { e.preventDefault(); toggleQueueDrawer(true); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); toggleQueueDrawer(false); }
     return;
   }
 });
