@@ -5,6 +5,9 @@
 import { parseTitle } from './bilibili/title-parser.js';
 import { matchMusic } from './bilibili/matcher.js';
 import { rankMusicResults } from './bilibili/relevance.js';
+import { TextBox } from './ui/text-box.js';
+import { List } from './ui/list.js';
+import { Song, SongQueue } from './model/song.js';
 import { BiliSource } from './bili-source.js';
 import { Visualizer, DEFAULT_PARAMS } from './visualizer.js';
 import { LyricsEngine } from './lyrics-engine.js';
@@ -740,24 +743,49 @@ function renderPlatformResults() {
   wrap.insertAdjacentHTML('beforeend',
     `<div class="page-head"><h1>搜索</h1><p>「${esc(state.keyword || '')}」· ${state.songs.length} 首平台歌曲</p></div>`
     + sectionLabelHtml('平台歌曲', state.songs.length));
-  state.songs.forEach((song) => {
-    const row = document.createElement('div');
-    row.className = 'song-row';
-    row.innerHTML = `
-      <img class="song-cover" alt="" />
-      <div class="song-main">
-        <div class="song-title">${esc(song.name)}</div>
-        <div class="song-sub">${esc(song.artist)}${song.album ? ' · ' + esc(song.album) : ''}</div>
-      </div>
-      <span class="song-dur">${fmtTime(song.durationSec || 0)}</span>
-      <span class="badge song-src ${song.source === 'qq' ? 'rel-mid' : 'rel-high'}">${song.source === 'qq' ? 'QQ音乐' : '网易云'}</span>
-      <button class="btn-find" title="在 B 站找这首歌的音源">
-        <svg class="icon"><use href="#i-search"/></svg><span>找音源</span>
-      </button>`;
-    applyCoverImg(row.querySelector('.song-cover'), { coverNet: song.cover });
-    row.addEventListener('click', () => openSongSources(song));
-    wrap.appendChild(row);
+  const listEl = document.createElement('div');
+  listEl.className = 'result-list';
+  wrap.appendChild(listEl);
+
+  const list = new List({
+    container: listEl,
+    renderItem: (song) => {
+      const row = document.createElement('div');
+      row.className = 'song-row';
+
+      const img = document.createElement('img');
+      img.className = 'song-cover';
+      img.alt = '';
+      row.appendChild(img);
+
+      const main = document.createElement('div');
+      main.className = 'song-main';
+      new TextBox({ text: song.name, fontSize: 17, className: 'song-title' }).appendTo(main);
+      new TextBox({
+        text: `${song.artist}${song.album ? ' · ' + song.album : ''}`,
+        fontSize: 12.5,
+        className: 'song-sub',
+      }).appendTo(main);
+      row.appendChild(main);
+
+      row.insertAdjacentHTML('beforeend', `
+        <span class="song-dur">${fmtTime(song.durationSec || 0)}</span>
+        <span class="badge song-src ${song.source === 'qq' ? 'rel-mid' : 'rel-high'}">${song.source === 'qq' ? 'QQ音乐' : '网易云'}</span>
+        <button class="btn-find" title="在 B 站找这首歌的音源">
+          <svg class="icon"><use href="#i-search"/></svg><span>找音源</span>
+        </button>`);
+      applyCoverImg(img, { coverNet: song.cover });
+      row.querySelector('.btn-find').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openSongSources(song);
+      });
+      return row;
+    },
+    onSelect: () => { /* 选中即可，Enter/双击才进入下一级 */ },
+    onActivate: (song) => openSongSources(song),
   });
+  list.setItems(state.songs);
+  state.currentList = list;
 }
 
 /** 二级：用平台歌曲信息找 B 站音源 */
@@ -825,29 +853,50 @@ function renderSourceResults() {
   }
 
   wrap.insertAdjacentHTML('beforeend', sectionLabelHtml('B 站音源', state.videos.length));
-  state.videos.forEach((v, idx) => {
-    const track = makeTrackFromSong(song, v);
-    const row = document.createElement('div');
-    row.className = 'result-row';
-    row.dataset.bvid = track.bvid;
-    row.innerHTML = `
-      <img class="result-cover" alt="" />
-      <div class="row-main"><div class="result-title">${esc(track.title)}</div>
-        <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
-      <span class="result-dur">${fmtTime(track.duration)}</span>
-      ${relevanceHtml(track)}
-      <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`;
-    // 音源行用 B 站视频封面（同名的原版/翻唱/现场靠缩略图区分），
-    // 播放坞和沉浸层则用平台专辑封面
-    const rowCover = row.querySelector('.result-cover');
-    if (track.coverBili) { rowCover.src = track.coverBili; rowCover.onerror = () => applyCoverImg(rowCover, track); }
-    else applyCoverImg(rowCover, track);
-    // 播放时把键盘光标（accent 描边）同步到这一行，双击/点播放键都一样
-    const playThis = () => { rowIdx = idx; paintFocus(); startTrack(track); };
-    row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); playThis(); });
-    row.addEventListener('dblclick', playThis);
-    wrap.appendChild(row);
+  const listEl = document.createElement('div');
+  listEl.className = 'result-list';
+  wrap.appendChild(listEl);
+
+  const list = new List({
+    container: listEl,
+    renderItem: (v) => {
+      const track = makeTrackFromSong(song, v);
+      const row = document.createElement('div');
+      row.className = 'result-row';
+      row.dataset.bvid = track.bvid;
+
+      const img = document.createElement('img');
+      img.className = 'result-cover';
+      img.alt = '';
+      row.appendChild(img);
+
+      const main = document.createElement('div');
+      main.className = 'row-main';
+      // 主标题：平台歌名（过长省略/选中滚动）
+      new TextBox({ text: track.title, fontSize: 17, className: 'result-title' }).appendTo(main);
+      // 副标题：「视频名 | 来源」，同样走 TextBox
+      new TextBox({ text: `${v.title} | ${v.upName || '—'}`, fontSize: 12.5, className: 'result-up' }).appendTo(main);
+      row.appendChild(main);
+
+      row.insertAdjacentHTML('beforeend', `
+        <span class="result-dur">${fmtTime(track.duration)}</span>
+        ${relevanceHtml(track)}
+        <button class="row-play" title="播放"><svg class="icon" style="width:14px;height:14px"><use href="#i-play"/></svg></button>`);
+
+      // 音源行用 B 站视频封面（同名的原版/翻唱/现场靠缩略图区分）
+      if (track.coverBili) { img.src = track.coverBili; img.onerror = () => applyCoverImg(img, track); }
+      else applyCoverImg(img, track);
+
+      row.querySelector('.row-play').addEventListener('click', (e) => { e.stopPropagation(); startTrack(track); });
+      return row;
+    },
+    onActivate: (v) => startTrack(makeTrackFromSong(song, v)),   // 双击 / Enter
   });
+  list.setItems(state.videos);
+  // 高亮当前正在播放的那个音源
+  const curBvid = state.queue[state.index]?.bvid;
+  if (curBvid) list.setActive(state.videos.findIndex((v) => v.bvid === curBvid));
+  state.currentList = list;
 
   $('crumb-back').addEventListener('click', renderPlatformResults);
   markPlayingRow(state.queue[state.index]?.bvid);
@@ -891,7 +940,7 @@ function renderSearchResults() {
     row.innerHTML = `
       <img class="result-cover" alt="" />
       <div class="row-main"><div class="result-title">${esc(track.title)}</div>
-        <div class="result-up">${esc(track.artistText)} · ${esc(track.rawTitle)}</div></div>
+        <div class="result-up">${esc(v.title)} | ${esc(v.upName || '—')}</div></div>
       <span class="result-dur">${fmtTime(track.duration)}</span>
       ${relevanceHtml(track)}
       ${badgeHtml(track.confidence)}
@@ -1720,6 +1769,7 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
 // ---------------------------------------------------------------------------
 /** 把当前曲目画到「播放中」页面 */
 function paintNowPlaying(track) {
+  setTimeout(updateMarquee, 0);
   if (track) setStatusBar(track.title + ' — ' + (track.artistText || ''));
   if (!track) return;
   applyCoverImg($('np-cover'), track);
@@ -2045,6 +2095,26 @@ function currentRows() {
   return [...document.querySelectorAll(`#view-${state.view} .result-row, #view-${state.view} .song-row`)];
 }
 
+/**
+ * 跑马灯：只在「键盘光标行」和「正在播放行」上启用，且仅当副标题真的溢出。
+ * 其余行保持省略号——否则满屏都在动，没法看。
+ */
+function updateMarquee() {
+  currentRows().forEach((row) => {
+    const el = row.querySelector('.result-up, .song-sub');
+    if (!el) return;
+    const hot = row.classList.contains('kb-sel') || row.classList.contains('playing');
+    el.classList.remove('marquee');
+    el.style.removeProperty('--md');
+    if (!hot) return;
+    const overflow = el.scrollWidth - el.clientWidth;
+    if (overflow > 6) {
+      el.style.setProperty('--md', `-${overflow + 8}px`);
+      el.classList.add('marquee');
+    }
+  });
+}
+
 function paintFocus() {
   const name = PANE_ORDER[paneIdx];
   state.focusPane = name;
@@ -2055,10 +2125,12 @@ function paintFocus() {
   document.querySelectorAll('.rail-btn').forEach((b, i) => {
     b.classList.toggle('active', name === 'nav' && i === navIdx);
   });
-  // 列表光标只在内容区拥有焦点时出现
-  currentRows().forEach((r, i) => {
-    r.classList.toggle('kb-sel', name === 'content' && i === rowIdx);
-  });
+  // 列表选中框由 List 负责；只有内容区拿到焦点时才显示
+  const list = state.currentList;
+  if (list) {
+    list.container.classList.toggle('focused', name === 'content');
+    rowIdx = list.selectedIndex;
+  }
   updateStatusBar(name);
 }
 
@@ -2075,6 +2147,7 @@ function focusPane(name) {
 
 function resetListCursor() {
   rowIdx = 0;
+  state.currentList?.setSelected(0, { scroll: false });
   paintFocus();
 }
 
@@ -2127,17 +2200,14 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  // ---- 元素层：内容列表 ----
+  // ---- 元素层：内容列表（统一交给 List 类）----
   if (pane === 'content') {
-    if (e.key === 'ArrowDown') { e.preventDefault(); rowIdx = Math.min(rows.length - 1, rowIdx + 1); paintFocus(); scrollToRow(rows[rowIdx]); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); rowIdx = Math.max(0, rowIdx - 1); paintFocus(); scrollToRow(rows[rowIdx]); }
+    const list = state.currentList;
+    if (!list) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); rowIdx = list.selectedIndex; }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); rowIdx = list.selectedIndex; }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('nav'); }   // 退回导航（上级）
-    else if (e.key === 'Enter') {
-      e.preventDefault();
-      const row = rows[rowIdx];
-      if (!row) return;
-      (row.querySelector('.row-play') || row).click();
-    }
+    else if (e.key === 'Enter') { e.preventDefault(); list.activate(); }
     return;
   }
 

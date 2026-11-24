@@ -410,17 +410,33 @@ img { display: block; }
 }
 .result-row.playing .result-cover, .song-row.playing .song-cover { border-color: var(--bg-2); }
 
-.row-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; }
+.row-main { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
 .result-title, .song-title {
-  min-width: 0; font-size: 17px;
+  flex: 0 1 auto; min-width: 0; max-width: 52%;
+  font-size: 17px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .result-up, .song-sub {
-  flex: none; max-width: 42%;
+  flex: 1 1 0%;      /* basis 0：吃满标题之后的全部剩余宽度 */
+  min-width: 0;
   font-size: 12.5px; color: var(--fg-dim);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .result-row.playing .result-up, .song-row.playing .song-sub { color: var(--bg-2); }
+
+/* 光标所在行（蓝框）与正在播放行（白框）：不省略，改为慢慢滚动展示全文 */
+.result-row.kb-sel .result-up,
+.result-row.playing .result-up {
+  text-overflow: clip;
+}
+.result-up.marquee {
+  animation: marquee-scroll 7s ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes marquee-scroll {
+  0%, 18% { transform: translateX(0); }
+  82%, 100% { transform: translateX(var(--md, 0px)); }
+}
 .result-dur, .song-dur {
   flex: none; margin-left: auto;
   font-size: 12.5px; color: var(--fg-dim);
@@ -992,4 +1008,48 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
   .main-tiles { grid-template-columns: 12ch minmax(0, 1fr); }
   .bottom-tiles { grid-template-columns: minmax(0, 1fr); }
   #now-pane, #queue-pane { display: none; }
+}
+
+/* ==========================================================================
+   TextBox：统一的「省略 / 滚动」文字框（js/ui/text-box.js）
+   · 非选中：单行 + 省略号
+   · 选中  ：inline-block 自然宽度，超出部分由父级裁掉，内部用 transform 慢滚
+   ========================================================================== */
+.text-box {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  white-space: nowrap;
+  display: block;
+}
+.text-box-inner {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text-box.selected .text-box-inner {
+  display: inline-block;
+  white-space: pre;
+  overflow: visible;
+  text-overflow: clip;
+}
+.text-box.scrolling .text-box-inner {
+  animation: textbox-scroll var(--dur, 7s) ease-in-out infinite alternate;
+  will-change: transform;
+}
+@keyframes textbox-scroll {
+  0%, 15% { transform: translateX(0); }
+  85%, 100% { transform: translateX(var(--md, 0px)); }
+}
+
+/* List 类统一的两个状态 */
+.list-item.is-selected { outline: 1px solid var(--accent); outline-offset: -1px; background: var(--bg-2); }
+.list-item.is-active { color: var(--bg); background: var(--fg); }
+.list-item.is-selected.is-active { outline-color: var(--bg-2); }
+
+/* 列表未拿到焦点时，选中框隐藏（键盘焦点在别的区） */
+.result-list:not(.focused) .list-item.is-selected {
+  outline: none;
+  background: transparent;
 }

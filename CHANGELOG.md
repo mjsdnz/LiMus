@@ -1530,3 +1530,45 @@ row.addEventListener('dblclick', playThis);
 ### 验证（CDP 真实鼠标）
 - 单击第 2 行 → 曲目未变（仍是「—」），仍停留在二级页面
 - 双击第 3 行 → 开始播放「Alpha」，`kb-sel` 行索引 = 2（与双击行一致）
+
+## v0.29.0 (2026-11-24) — 抽出三个类：TextBox / List / Song
+
+用户指出三个结构性问题：文字截断各写各的、列表行为各处不一致、队列里同一首歌重复很多条。
+
+### 1. `js/ui/text-box.js` — 统一的「省略 / 滚动」文字框
+需求原文：*"非标记和选中状态下只展示前部分内容，然后使用省略号，在选中状态进行滚动"*。
+
+```js
+new TextBox({ text, fontSize, width, height, selected })
+  .setText() / .setSelected() / setWidth() / setHeight()
+```
+- 非选中：单行 + `text-overflow: ellipsis`
+- 选中：`inline-block` 自然宽度 + 父级裁切 + `transform` 慢滚（`--md` 是实测溢出量，`--dur` 控制速度）
+- 只有真的溢出（>4px）才滚动；用 `ResizeObserver` 在宽度变化后重新量
+
+### 2. `js/ui/list.js` — 统一的列表行为
+之前：搜索结果单击进下一级、二级音源单击没反应、收藏列表又是另一种。
+
+现在全站两条规则：
+| 操作 | 行为 |
+|---|---|
+| 单击 / ↑↓ | 选中（移动光标） |
+| **双击 / Enter** | 激活（播放或进入下一级） |
+
+- `setItems / setSelected / move / activate / setActive`
+- 行内的 `.text-box` 会在选中/播放时自动切成滚动展示
+- 列表未拿到焦点时选中框隐藏（`.result-list:not(.focused)`）
+
+已接入：**一级平台搜索列表**、**二级 B 站音源列表**（键盘树改为驱动 List，不再自己管 `rowIdx`）
+
+### 3. `js/model/song.js` — 按「歌」而不是「视频」
+- `Song.keyOf()`：优先用平台 id（`netease:` / `qq:`），没有才退化成「歌名+歌手+时长 5 秒档」归一
+- `Song` 持有 `sources[]`（多个视频音源）+ `activeSource`，并把当前音源字段平铺到自己身上，
+  所以现有 `track.bvid` 这类写法不用改
+- `SongQueue`：`add()` 按 key 合并同歌，`reset()` / `remove()` / `toJSON()` / `fromJSON()`
+
+（队列切换到 Song 模型 + 「变更音源」菜单在下一轮接入）
+
+### 踩坑
+- 两次批量替换静默失败（`paintFocus` / `resetListCursor` 文本没匹配上但没有断言），
+  导致 List 初始 `selectedIndex` 一直是 -1、选中框不显示。改用 `edit` 逐处确认。
