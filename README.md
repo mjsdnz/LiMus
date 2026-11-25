@@ -1,62 +1,149 @@
 # LiMus
 
-基于 B 站视频音源的桌面音乐播放器 — 听 B 站上的音乐，但以「歌」为单位呈现：
-标题、歌手、歌词、封面自动正规化为音乐元数据。
+基于 B 站视频音源的桌面音乐播放器。听的是 B 站上的音乐视频，但界面以「歌」为单位：
+歌名、歌手、专辑、歌词、封面都以网易云 / QQ 音乐为准，B 站只负责提供声音。
 
-![status](https://img.shields.io/badge/version-0.1.1-blue) ![platform](https://img.shields.io/badge/platform-Windows-green)
+![version](https://img.shields.io/badge/version-0.34.3-blue) ![platform](https://img.shields.io/badge/platform-Windows%20x64-green) ![electron](https://img.shields.io/badge/electron-33.4-9feaf9) ![license](https://img.shields.io/badge/license-MIT-gray)
 
 ## 特色
 
-1. **智能标题解析 + 双引擎正规化匹配**
-   B 站标题千奇百怪（`【4K无损】《晴天》- 周杰伦 高燃混剪`），三层管道剥噪 →
-   结构提取 → 在网易云/QQ 搜索结果中按「名称相似度 0.5 + 时长±5s 0.25 + 歌手重合
-   0.25」打分取最优。双引擎互补版权缺口（网易缺周杰伦，QQ 补位，同分优先官方曲库）。
+**找歌**
+- **两级找音源**：先在网易云 + QQ 双引擎搜歌，选定一首后，再为这首歌去 B 站找视频。
+  两家曲库互补版权缺口（网易缺的 QQ 补）。
+- **B 站直搜**：也可以跳过平台，直接搜 B 站视频。
+- **音源排序看时长**：视频时长和曲目时长越接近越靠前，差 90 秒以上直接排除；
+  纯音乐相关度另算（无损 / 试听 / 《书名号》歌名等特征加分）。
 
-2. **视频 CC 字幕直接当歌词**（需登录态），网络歌词优先级可配
+**元数据正规化**
+- B 站标题千奇百怪（`【4K无损】《晴天》- 周杰伦 高燃混剪`），先剥噪、提取结构，
+  再拿候选去双引擎匹配。权重：歌名 0.40 / 时长 0.40 / 歌手 0.20。
+- **一首歌 = 多个音源**：同一个 UP 的不同视频、不同 UP 的版本，都归到同一首歌下面，可随时切换。
+  队列按「歌」去重，而不是按视频。
+- **歌词**：平台歌词（QQ / 网易）优先，视频 CC 字幕可作备选。
+- **封面**：平台专辑封面 / B 站视频封面，可切换。
 
-3. **封面双源**：B 站视频封面 / 音乐平台专辑封面，auto/bili/net 可切
+**界面**
+- **TUI 平铺风格**：终端式界面，全键盘可操作。1px 边框、零圆角、零阴影，层次只靠边框 + 反色 + 明度差。
+- 像素字体：拉丁 [Departure Mono](https://github.com/rektdeckard/departure-mono)，
+  中文 [GNU Unifont](https://unifoundry.com/unifont/)。
+- 6 套终端配色（默认蓝、琥珀、绿磷光、Norton Commander、OS/2、单色）。
+- 沉浸层（大封面 + 滚动歌词），以及全屏字符频谱（`▁▂▃▄▅▆▇█`）。
 
-4. **迷你浏览器**：内置 B 站浏览器逛站，视频页一键「♪ 收听此视频」
+**其它**
+- 播放队列、本地收藏持久化，重启恢复。
+- B 站收藏夹导入（需登录）。
+- B 站登录走独立登录窗口，凭据用系统 DPAPI 加密存储。
 
-5. **可视化**：bars / wave / circular / mirror 四插件（复用浮岛音乐插件体系），
-   MediaElementSource→Analyser 实时频谱
+## 安装
 
-## 使用
+到 [Releases](https://gitcode.com/mjsdnz/LiMus/releases) 下载 `LiMus x.y.z.msi`（Windows x64，约 82 MB）。
+
+> 安装包没有代码签名，首次运行 SmartScreen 会拦一下：点「更多信息 → 仍要运行」。
+
+需要 Windows 10 及以上。播放需要网络；B 站登录是可选的，不登录只有 64/128 kbps、拿不到 CC 字幕和收藏夹。
+
+## 上手
+
+打开后光标在左侧导航，直接打字搜索即可。
 
 ```
-npm install
-npm start          # 开发运行
-scripts/build.ps1  # 打包 MSI（详见脚本内绕坑注释）
+┌─────────┬────────────────────────────────┐
+│ 导航     │ 搜索框                          │
+│ 01 搜索  ├────────────────────────────────┤
+│ 02 音乐库│ 内容区                          │
+│ 03 队列  │ （搜索结果 / 音源 / 收藏…）      │
+│ 04 设置  ├──────────────────┬─────────────┤
+│         │ 正在播放          │             │
+│         ├──────────────────┤             │
+│         │ 频谱              │ 队列         │
+├─────────┴──────────────────┴─────────────┤
+│ 状态栏：当前区域的可用键                    │
+└──────────────────────────────────────────┘
 ```
 
-### 设置（应用内 设置 页）
+**先选区域，再在区域里操作。** 区域之间用 `Alt + 方向键`，按屏幕上的位置移动（`Alt+↓` 就是去下面那块）。
 
-| 项 | 说明 |
+| 区域 | 按键 |
 |---|---|
-| SESSDATA | B 站 Cookie（F12 → Application → Cookies → bilibili.com）。填入解锁 192kbps+/FLAC、CC 字幕、收藏夹导入 |
-| 封面源 | auto（网络优先）/ bili / net |
-| 音质 | max（FLAC 优先，解码失败自动降级）/ high（AAC 192k）/ compat |
-| 歌词源 | auto（网络优先）/ cc / net |
+| 全局 | `/` 搜索 · `Space` 播放暂停 · `Esc` 逐层收起 |
+| 导航 | `↑↓` 选视图 · `Enter` 进入 |
+| 内容 | `↑↓` 选行 · `Enter` 播放 / 进入下一级 · `←` 回导航 |
+| 正在播放 | `←→` 上一首 / 下一首 · `Enter` 沉浸层 · `↑↓` 音量 |
+| 队列 | `↑↓` 选曲 · `Enter` 播放 · `→` 展开抽屉 · `←` 收起 |
 
-## 架构
+搜索流程：输入关键词 `Enter` → 平台结果里 `Enter` 一首歌 → 进入该歌的 B 站音源列表 → `Enter` 播放。
+列表里单击是选中，双击或 `Enter` 才播放。
 
-见 [DESIGN.md](DESIGN.md)。核心模块：
+## 开发
+
+环境：Node.js 20+，Windows。
+
+```powershell
+npm install
+
+# 冒烟测试：启动测试实例 → 走一遍主链路（搜索→播放→沉浸层→各视图→键盘树）→ 关闭。需要网络
+pwsh -NoProfile -File scripts/smoke.ps1
+
+# 只启动测试版：把源码同步到 D:\LiMusDev 后运行（见下方说明），会先关掉旧实例
+pwsh -NoProfile -File scripts/dev-start.ps1
+
+# 关闭测试版
+pwsh -NoProfile -File scripts/dev-stop.ps1
+
+# 打包 MSI 到 dist/
+pwsh -NoProfile -File scripts/build.ps1
+```
+
+**为什么测试版要拷到 `D:\LiMusDev`？** 在部分沙盒环境里，`D:\workspace` 下的路径带低完整性标签，
+Electron 启动即崩。`dev-start.ps1` 每次启动前整目录同步源码过去，所以改完代码重跑一遍脚本即可。
+路径写死在脚本里，换机器需要改。
+
+### 目录结构
 
 ```
-js/bilibili/api.js          B 站 API（主进程）：WBI 签名/搜索/DASH/字幕/收藏夹 + 网易/QQ 音乐搜索
-js/bilibili/title-parser.js 标题剥噪与候选提取（node js/bilibili/title-parser.js 可单测）
-js/bilibili/matcher.js      正规化匹配打分（node js/bilibili/matcher.js 可单测）
-js/bili-source.js           HTMLAudioElement 播放 + Web Audio 频谱
-js/visualizer.js + viz-plugins/  可视化（复用浮岛音乐）
+electron-main.js            主进程：窗口、配置与本地收藏持久化、B 站 API 代理、登录窗口
+electron-preload.js         contextBridge：渲染层唯一能调用的接口 window.biliAPI
+index.html                  唯一的页面：导航 / 内容 / 正在播放 / 频谱 / 队列 / 沉浸层 / 抽屉
+css/app.css                 全部样式：TUI 主题、6 套配色、各面板
+
+js/app.js                   渲染层主逻辑（搜索、找音源、播放、队列、键盘焦点树、各视图渲染）
+js/bili-source.js           音频播放封装（HTMLAudioElement + AnalyserNode）
+js/lyrics-engine.js         LRC 解析与时间同步
+js/model/song.js            Song / SongQueue：「一首歌 = 平台身份 + 多个视频音源」
+js/ui/text-box.js           TextBox：文字框，放得下就省略，选中时匀速滚动
+js/ui/list.js               List：统一的列表行为（选中 / 激活 / 正在播放）
+js/bilibili/api.js          B 站 / 网易云 / QQ 接口（主进程 require），含 WBI 签名
+js/bilibili/title-parser.js B 站标题剥噪与候选提取
+js/bilibili/matcher.js      双引擎正规化匹配与打分
+js/bilibili/relevance.js    搜索结果的音乐相关性打分
+
+fonts/                      Departure Mono、GNU Unifont 及许可证
+build/                      应用图标
+scripts/                    dev-start / dev-stop（测试实例）、smoke（冒烟测试）、build（打包）、make-icon
 ```
+
+`title-parser.js`、`matcher.js`、`relevance.js` 不依赖 DOM，可以在 node 里单独 import 做验证。
+
+### 文档
+
+| 文档 | 内容 |
+|---|---|
+| [DESIGN.md](DESIGN.md) | 技术设计：进程模型、数据流、匹配算法、Song 模型、接口清单、存储、发布流程、开发须知 |
+| [DESIGN-UI.md](DESIGN-UI.md) | 界面设计：设计语言、硬性规则、平铺骨架、键盘焦点树、TextBox / List 的语义 |
+| [STATUS.md](STATUS.md) | 当前状态：已验证的功能、已知问题、技术债、从哪里开始加功能 |
+| [CHANGELOG.md](CHANGELOG.md) | 逐版本变更记录 |
 
 ## 已知限制
 
-- B 站搜索接口 ~1qps 风控，连续搜索会有随机间隔
-- mcdn P2P 边缘节点浏览器直连不可靠，选流时已强制 upos CDN
-- 未登录只拿 64/128kbps 音质，CC 字幕接口必须登录
-- MSI 打包在 DSH 类沙盒环境需 scripts/build.ps1 的绕坑配置（详见注释）
+- 依赖 B 站非官方接口，接口变动或风控（`-412` / `-352`）时搜索会失败，目前没有友好提示。
+- B 站搜索接口约 1 次/秒，连续搜索会自动加随机间隔。
+- 仅 Windows（只打了 MSI）。界面为固定像素布局，最小窗口 900×600。
+- 没有代码签名。
 
 ## License
 
-MIT
+代码以 [MIT](LICENSE) 发布。
+
+内置字体各自有独立许可，随安装包一起分发：
+- **Departure Mono** — SIL Open Font License 1.1，见 `fonts/LICENSE-DepartureMono.txt`
+- **GNU Unifont** — GPL v2 + 字体嵌入例外（允许随任意文档 / 软件嵌入分发），双重许可含 OFL 1.1

@@ -1,6 +1,6 @@
 /**
  * LiMus — Electron 主进程
- * 职责：窗口、配置持久化、B站 API 代理（渲染层禁止直连 bilibili，绕 CORS）、迷你浏览器。
+ * 职责：窗口与窗口控制、配置与本地收藏持久化、B 站 API 代理（渲染层不直连 bilibili，绕 CORS）、登录窗口。
  */
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
@@ -258,8 +258,8 @@ ipcMain.handle('open-external', async (_e, url) => {
 
 // ---------------------------------------------------------------------------
 // B 站登录：打开登录窗口 → 自动读取会话 Cookie（SESSDATA / buvid3）
-// 说明：登录页与迷你浏览器共用 defaultSession，用户登录成功后 Cookie 就在
-//       session 里；我们轮询 cookies.get 抓取即可，无需用户手动复制。
+// 说明：登录页用 defaultSession，用户登录成功后 Cookie 就在 session 里；
+//       我们轮询 cookies.get 抓取即可，无需用户手动复制 SESSDATA。
 // ---------------------------------------------------------------------------
 let loginWin = null;
 let loginPollTimer = null;

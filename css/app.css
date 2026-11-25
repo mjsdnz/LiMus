@@ -309,15 +309,9 @@ img { display: block; }
 #content.focused > .title,
 #now-pane.focused > .title { color: var(--accent); }
 
-/* 键盘焦点：区域内用 1px 内描边标记光标（不引入光晕/阴影） */
-/* 列表光标（导航不描边：它用 .active 反色本身当光标，避免两个标记打架） */
-.result-row.kb-sel,
-.song-row.kb-sel {
-  outline: 1px solid var(--accent);
-  outline-offset: -1px;
-  background: var(--bg-2);
-}
-.result-row.kb-sel.playing, .song-row.kb-sel.playing { background: var(--fg); }
+/* 键盘焦点：区域内用 1px 内描边标记光标（不引入光晕/阴影）。
+   列表光标由 ui/list.js 的 .is-selected 负责（见文件末尾「List 类统一的两个状态」）；
+   导航不描边：它用 .active 反色本身当光标，避免两个标记打架 */
 
 .pane-body {
   flex: 1; min-height: 0;
@@ -433,19 +427,6 @@ img { display: block; }
 }
 .result-row.playing .result-up, .song-row.playing .song-sub { color: var(--bg-2); }
 
-/* 光标所在行（蓝框）与正在播放行（白框）：不省略，改为慢慢滚动展示全文 */
-.result-row.kb-sel .result-up,
-.result-row.playing .result-up {
-  text-overflow: clip;
-}
-.result-up.marquee {
-  animation: marquee-scroll 7s ease-in-out infinite alternate;
-  will-change: transform;
-}
-@keyframes marquee-scroll {
-  0%, 18% { transform: translateX(0); }
-  82%, 100% { transform: translateX(var(--md, 0px)); }
-}
 .result-dur, .song-dur {
   flex: none; margin-left: auto;
   font-size: 12.5px; color: var(--fg-dim);

@@ -1,6 +1,7 @@
 /**
  * LiMus — 渲染层主逻辑
- * 视图切换 / 搜索 / 播放队列 / 歌词 / 封面 / 匹配 / 可视化 / 迷你浏览器联动。
+ * 视图切换 / 搜索 / 找音源 / 播放队列 / 歌词 / 封面 / 匹配 / 键盘焦点树 / 沉浸层 / 字符频谱。
+ * 结构说明见 DESIGN.md，界面规则见 DESIGN-UI.md。
  */
 import { parseTitle } from './bilibili/title-parser.js';
 import { matchMusic } from './bilibili/matcher.js';
@@ -28,7 +29,6 @@ const state = {
   keyword: '',
   results: [],      // B站直搜结果
   view: 'search',
-  visualizer: null,
   lyricEngine: null,
   lyricTimer: null,
   matchToken: 0,    // 匹配竞态控制：切歌后旧匹配结果作废
@@ -2149,31 +2149,7 @@ const PANE_HINTS = {
 
 let paneIdx = 0;
 let navIdx = 0;
-let rowIdx = 0;
 
-function currentRows() {
-  return [...document.querySelectorAll(`#view-${state.view} .result-row, #view-${state.view} .song-row`)];
-}
-
-/**
- * 跑马灯：只在「键盘光标行」和「正在播放行」上启用，且仅当副标题真的溢出。
- * 其余行保持省略号——否则满屏都在动，没法看。
- */
-function updateMarquee() {
-  currentRows().forEach((row) => {
-    const el = row.querySelector('.result-up, .song-sub');
-    if (!el) return;
-    const hot = row.classList.contains('kb-sel') || row.classList.contains('playing');
-    el.classList.remove('marquee');
-    el.style.removeProperty('--md');
-    if (!hot) return;
-    const overflow = el.scrollWidth - el.clientWidth;
-    if (overflow > 6) {
-      el.style.setProperty('--md', `-${overflow + 8}px`);
-      el.classList.add('marquee');
-    }
-  });
-}
 
 function paintFocus() {
   const name = PANE_ORDER[paneIdx];
@@ -2189,7 +2165,6 @@ function paintFocus() {
   const list = state.currentList;
   if (list) {
     list.container.classList.toggle('focused', name === 'content');
-    rowIdx = list.selectedIndex;
   }
   // 底部队列面板是独立的一张表，焦点进「队列」区时才显示它的光标
   state.queuePaneList?.container.classList.toggle('focused', name === 'queue');
@@ -2208,7 +2183,6 @@ function focusPane(name) {
 }
 
 function resetListCursor() {
-  rowIdx = 0;
   state.currentList?.setSelected(0, { scroll: false });
   paintFocus();
 }
@@ -2247,8 +2221,6 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  const rows = currentRows();
-
   // ---- 元素层：导航 ----
   if (pane === 'nav') {
     if (e.key === 'ArrowDown') { e.preventDefault(); navIdx = Math.min(NAV_VIEWS.length - 1, navIdx + 1); paintFocus(); }
@@ -2266,8 +2238,8 @@ document.addEventListener('keydown', (e) => {
   if (pane === 'content') {
     const list = state.currentList;
     if (!list) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); rowIdx = list.selectedIndex; }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); rowIdx = list.selectedIndex; }
+    if (e.key === 'ArrowDown') { e.preventDefault(); list.move(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); list.move(-1); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); focusPane('nav'); }   // 退回导航（上级）
     else if (e.key === 'Enter') { e.preventDefault(); list.activate(); }
     return;
@@ -2311,15 +2283,6 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-function scrollToRow(row) {
-  if (!row) return;
-  const box = document.querySelector('#content > .pane-body');
-  if (!box) return;
-  const r = row.getBoundingClientRect();
-  const b = box.getBoundingClientRect();
-  if (r.top < b.top + 4) box.scrollTop -= (b.top + 4 - r.top);
-  else if (r.bottom > b.bottom - 4) box.scrollTop += (r.bottom - (b.bottom - 4));
-}
 
 // 无边框窗口：自绘标题栏按钮 + 双击顶栏最大化
 $('win-min')?.addEventListener('click', () => api.appWindow.minimize());

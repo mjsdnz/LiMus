@@ -16,7 +16,8 @@ $dev = 'D:\LiMusDev'
 # 2) 同步源码到工作区外
 if (-not $NoSync) {
   Write-Host '同步源码 -> ' $dev
-  $files = @('electron-main.js', 'electron-preload.js', 'index.html', 'css', 'js', 'build')
+  # fonts 必须一起同步：界面依赖 Departure Mono / GNU Unifont，缺了会退回系统字体
+  $files = @('electron-main.js', 'electron-preload.js', 'index.html', 'css', 'js', 'fonts', 'build')
   foreach ($f in $files) {
     $target = Join-Path $dev $f
     if (Test-Path $target) { Remove-Item $target -Recurse -Force }
