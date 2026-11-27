@@ -154,12 +154,57 @@ B 站接口的公共处理：
 | `localStorage['limus-debug']` | 调试开关 | |
 
 渲染层通过 `getConfig` / `setConfig` 读写配置。`getConfig` 返回的是去掉敏感信息的公开视图（只有 `hasSession` 布尔，没有 SESSDATA 本身）。
-注意 `setConfig` 目前**没有字段白名单**，传入的 patch 会原样合并进 `config.json`（见 STATUS.md 技术债）。
+渲染层拿到新的配置对象后用 `setConfig(next)` 整体替换（见 §8 规则 1）。
+注意主进程的 `set-config` 目前**没有字段白名单**，传入的 patch 会原样合并进 `config.json`（见 STATUS.md 技术债）。
 
 调试：`localStorage.setItem('limus-debug', '1')` 后刷新，`window.__limus` 会暴露 `state` 等内部对象，
 自动化测试可以直接读写状态，不必全靠模拟按键。
 
-## 8. 界面实现的三块基石
+## 8. 渲染层的模块划分
+
+渲染层从单个 2,400 行的 `app.js` 拆成了按职责分的 ES 模块。`js/app.js` 只剩启动顺序（约 50 行）。
+
+| 目录 | 模块 | 职责 |
+|---|---|---|
+| `js/` | `app.js` | 入口：导入各模块，按顺序启动 |
+| | `keyboard.js` | 键盘焦点树 |
+| `core/` | `store.js` | `state`、`config`、`ui`（导航光标位置）、`setConfig` |
+| | `dom.js` | `$`、`esc`、`fmtTime`、`toast`、状态栏文字、封面地址 |
+| `ui/` | `text-box.js` / `list.js` | TextBox、List |
+| | `theme.js` / `spectrum.js` / `now-layer.js` / `context-menu.js` / `window-controls.js` | 配色、字符频谱、沉浸层、右键菜单、窗口键 |
+| `views/` | `router.js` / `search.js` / `library.js` / `playlist.js` / `settings.js` | 导航路由与四个视图 |
+| `playback/` | `player.js` / `track.js` / `queue.js` | 音频与控制、单曲播放流程、队列 |
+
+依赖方向：`core` 不依赖任何渲染层模块；`ui`、`views`、`playback`、`keyboard` 之间有双向引用
+（函数体内互调，ES 模块允许循环 import），但**模块顶层的代码只允许碰自己的声明、`core` 的导出和 DOM**。
+
+### 三条规则
+
+**1. 跨模块不能给导入的绑定赋值。** 需要被多个模块修改的状态放进可变对象：
+
+```js
+// core/store.js
+export const state = { … };              // 各处改的是 state.xxx
+export const config = { … };
+export function setConfig(next) { … }    // 整体替换 config，不能写 config = …
+export const ui = { navIdx: 0 };         // 导航点击和键盘都会改
+```
+
+**2. 只做副作用、没有导出的模块必须由入口显式导入。** `window-controls.js` 只绑事件、不导出任何东西，
+没有任何模块会 import 它，于是它永远不会被加载——窗口键全部静默失效。
+所以 `app.js` 里有一行 `import './ui/window-controls.js';`。新增这类模块时记得加。
+
+**3. import 的相对路径是相对当前文件的。** 挪动文件时要同步改路径，尤其是引用 `bilibili/`、`model/`、
+`ui/list.js` 这类外部模块的行。
+
+### 启动顺序
+
+各模块顶层的语句（事件绑定、`source.on(…)`、`api.onLoginState(…)`）在**被导入时**执行，
+顺序由 import 关系决定，所以它们不能依赖其它模块是否已经求值。
+真正有先后依赖的启动步骤（取配置、恢复队列、初始化文字框、上色、启动频谱…）全在 `app.js` 里，
+用了顶层 `await`，在所有模块求值完之后才跑。
+
+## 9. 界面实现的三块基石
 
 详细语义见 DESIGN-UI.md，这里只说代码层面的分工：
 
@@ -171,7 +216,7 @@ B 站接口的公共处理：
 - **键盘焦点树（`app.js`）** — `Alt + 方向` 在四个区域间按空间邻接移动（`PANE_NEIGHBORS`），
   普通方向键只在区域内起作用。状态栏显示当前区域的可用键。
 
-## 9. 打包与发布
+## 10. 打包与发布
 
 `scripts/build.ps1` 封装了 `electron-builder --win msi`，处理了四个环境问题（镜像、缓存目录重定向、
 TEMP 重定向、winCodeSign 手工解压），细节见脚本内注释。`package.json` 的 `build.files` 是**白名单**，
@@ -187,7 +232,7 @@ TEMP 重定向、winCodeSign 手工解压），细节见脚本内注释。`packa
    - `GET  /api/v5/repos/:owner/:repo/releases/:tag/upload_url?file_name=…` → 得到 `{ url, headers }`
    - 用返回的 `headers` 把文件 `PUT` 到返回的 `url`
 
-## 10. 开发须知（踩过的坑）
+## 11. 开发须知（踩过的坑）
 
 **渲染**
 
@@ -207,3 +252,13 @@ TEMP 重定向、winCodeSign 手工解压），细节见脚本内注释。`packa
 - 按文本匹配删除代码两次删坏过（`find('});')` 命中嵌套闭包；模板串里的 `` `; `` 被当成语句结束）。
   删整段函数按花括号配对或按行号，删完 `node --check`。
 - `a?.b = c` 是语法错误，而且会让整个 `app.js` 静默不执行——页面上什么都看不到，控制台才有。
+
+**拆分 / 移动模块**
+
+- **缺 import 只有跑到那一行才会炸。** 冒烟必须覆盖「不常走」的路径（B 站直搜、右键菜单、设置保存、变更音源、窗口键…），
+  否则主链路全绿、点某个按钮才报 `ReferenceError`。
+- **TypeScript 的 `checkJs` 对「找不到名字」每次只报第一个文件**，后面的文件会解析到同一个未定义符号上不再报。
+  靠它批量找缺的 import 会漏得只剩第一个。要再加一道文本检查：模块里出现了自己既没声明也没导入的顶层名字就补上。
+- **只做副作用的模块没人 import 就不会加载。** 加一步可达性检查：每个模块都要能从入口沿 import 到达。
+- 用脚本拆文件时，`export` 要加在第一条**代码行**上——语句前面可能有多段注释、中间还夹着空行。
+- 删除无调用点的代码前后都要跑一遍完整冒烟，并且删之前先确认引用数（按名字 grep 全文件，而不是凭印象）。

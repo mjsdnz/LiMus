@@ -1904,3 +1904,43 @@ mpris / smtc / lyrics-fetcher）、`css/style.css`、`css/desktop.css`。
 - 修正过期注释：`matcher.js` 头注释的权重（0.5/0.3/0.2 → 实际的 0.40/0.40/0.20），`app.js` / `electron-main.js` 里对迷你浏览器的提及。
 
 验证：12 步冒烟全部通过，0 异常。
+
+## 未发布（2026-11-27）— 模块化 + 四项整理
+
+动手加新功能之前，先把 `app.js` 拆开，并把上一轮列出的几件待定事项处理掉。
+
+### 模块化
+`js/app.js`（2,374 行，所有逻辑在一个文件里）拆成 17 个 ES 模块，入口只剩约 50 行的启动顺序：
+
+```
+js/app.js            入口            js/core/      store · dom
+js/keyboard.js       键盘焦点树      js/ui/        theme · spectrum · now-layer · context-menu · window-controls
+js/views/            router · search · library · playlist · settings
+js/playback/         player · track · queue
+```
+
+代码是搬过去的，逻辑没有重写。结构说明见 DESIGN.md §8。随之而来的三处必要改动：
+- `config` 改为常量对象 + `setConfig()` 整体替换（跨模块不能给导入的绑定赋值）。
+- 导航光标位置 `navIdx` 挪进 `core/store.js` 的 `ui` 对象（导航点击和键盘两处都会改它）。
+- `window-controls.js` 只做事件绑定、没有导出，必须由入口显式 `import` 一次，否则永远不会被加载。
+
+拆分是用脚本做的（TypeScript 语法树切块 + 语义检查补 import），过程中抓到并修掉了几个只有人工复核才会发现的问题：
+TS 对「找不到的名字」每次只报第一个文件（12 个模块缺 `state` 的 import）、子目录里外部模块的相对路径错一层、
+只做副作用的模块不可达。这几条都写进了 DESIGN.md §11。
+
+### 顺带发现并修复的旧 bug
+| 问题 | 说明 |
+|---|---|
+| B 站直搜渲染必崩 | `renderSearchResults` 里引用了不存在的变量 `v`（应为搜索结果 `r`），一有结果就抛异常。此前的冒烟不覆盖直搜模式 |
+| 播放坞的通用右键菜单从未显示过 | 选择器写的是 `#dock`，页面上从来没有这个 id（播放坞是 `#now-pane`）。改对之后，曲目块的专用菜单加 `stopPropagation`，避免被通用菜单盖掉 |
+
+### 四项整理
+1. **字号规整**：`12.5px → 12px`、`11.5px → 11px`（CSS 15 处 + JS 7 处）。Unifont 是点阵字体，非整像素会发虚。现在是 11 / 12 / 13 / 14 / 16 / 17 / 22 七档整数。
+2. **按键统一**：内容区的普通 `←` 不再跳回导航。面板间移动一律 `Alt + 方向`，普通方向键只做区域内的事（回导航仍可用 `Esc`）。
+3. **删除无引用截图**：`pics/` 224 张里 222 张没有任何引用，删除（26 MB → 228 KB），保留 CHANGELOG 用到的 2 张。
+4. **清理**：删除无调用点的 `updateMarquee`、`scrollToRow`、`currentRows`、只写不读的 `rowIdx`、未使用的 `state.visualizer`，以及旧跑马灯 / `.kb-sel` 光标的 CSS。
+
+### 冒烟测试从 12 步扩到 21 步
+新增：B 站直搜、列表 / 曲目块 / 播放坞三处右键菜单、配色切换、设置保存、变更音源、抽屉里键盘选曲、双击顶栏最大化、调试钩子。
+模块化后的两个问题（`window-controls.js` 不可达、播放坞菜单）都是靠新增的步骤才发现的——缺 import 只有真正跑到那一行才会炸。
+验证：21 步全部通过，0 异常。

@@ -62,6 +62,83 @@ await key('Escape');
 await until(`[...document.querySelectorAll('#spec span')].some(s => s.textContent.trim() !== '')`, 8000);
 step('频谱在动', true, `${await ev(`[...document.querySelectorAll('#spec span')].filter(s => s.textContent.trim() !== '').length`)}/56 列`);
 
+// ---- 以下是不在主链路上的路径：模块化之后最容易出现「引用了没导入的名字」，只有真跑到那一行才会炸 ----
+const click = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);
+const menuShown = () => ev(`(() => { const m = document.getElementById('context-menu'); return !!m && !m.classList.contains('hidden'); })()`);
+const clickMenuItem = (label) => ev(`(() => { const it = [...document.querySelectorAll('#context-menu .menu-item')].find(e => e.textContent.trim().startsWith(${JSON.stringify(label)})); if (!it) return false; it.click(); return true; })()`);
+const toastText = () => ev(`document.getElementById('toast').textContent`);
+const isPlaying = () => ev(`(() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`);
+
+// B 站直搜（另一条搜索分支）
+await click('#search-mode button[data-mode="bili"]');
+const direct = await until(`/B 站直搜/.test(document.getElementById('view-search').textContent) && document.querySelectorAll('#view-search .result-row').length >= 1`, 30000);
+step('B 站直搜', direct, direct ? `${await ev(`document.querySelectorAll('#view-search .result-row').length`)} 条视频结果` : await ev(`document.getElementById('view-search').textContent.trim().slice(0, 40)`));
+await click('#search-mode button[data-mode="platform"]');
+await until(`!/B 站直搜/.test(document.getElementById('view-search').textContent) && document.querySelectorAll('#view-search .list-item').length >= 5`, 30000);
+step('切回平台搜索', true, `${await ev(`document.querySelectorAll('#view-search .list-item').length`)} 条一级行`);
+
+// 右键菜单：列表行 → 出菜单 → ESC 收起
+await ev(`document.querySelector('#view-search .list-item').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 400, clientY: 300 }))`);
+let menu = await until(`!document.getElementById('context-menu').classList.contains('hidden')`, 3000);
+const nItems = await ev(`document.querySelectorAll('#context-menu .menu-item').length`);
+await key('Escape');
+step('列表右键菜单', menu && nItems >= 1 && !(await menuShown()), `${nItems} 项，ESC 后收起`);
+// 播放坞空白处右键（#now-pane）→ 「打开播放视图」→ 沉浸层 → ESC
+// 曲目信息块上右键是专用菜单：只有「变更音源」，不能被通用菜单盖掉
+await ev(`document.getElementById('dock-track').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 800, clientY: 300 }))`);
+const trackItems = await ev(`[...document.querySelectorAll('#context-menu .menu-item')].map(e => e.textContent.trim())`);
+step('曲目块右键 = 专用菜单', trackItems.length === 1 && trackItems[0] === '变更音源', trackItems.join(' / '));
+await key('Escape');
+await ev(`document.getElementById('now-pane').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 620 }))`);
+await until(`!document.getElementById('context-menu').classList.contains('hidden')`, 3000);
+const dockItems = await ev(`document.querySelectorAll('#context-menu .menu-item').length`);
+const picked = await clickMenuItem('打开播放视图');
+await until(`document.getElementById('now-layer').classList.contains('open')`, 4000);
+step('播放坞右键 → 打开播放视图', picked && dockItems >= 4 && await ev(`document.getElementById('now-layer').classList.contains('open')`), `${dockItems} 项`);
+await key('Escape');
+
+// 配色：点一下换一套，再点回原来那套
+const theme0 = await ev(`document.body.dataset.theme || 'default'`);
+await click('#palette-btn');
+const theme1 = await ev(`document.body.dataset.theme || 'default'`);
+for (let i = 0; i < 8 && (await ev(`document.body.dataset.theme || 'default'`)) !== theme0; i++) await click('#palette-btn');
+step('配色切换', theme1 !== theme0 && (await ev(`document.body.dataset.theme || 'default'`)) === theme0, `${theme0} → ${theme1} → 回到 ${theme0}`);
+
+// 设置保存：config 整体替换后登录态不能丢
+await click('.rail-btn[data-view="settings"]');
+await sleep(400);
+await click('#cfg-save');
+await until(`/已保存/.test(document.getElementById('toast').textContent)`, 5000);
+step('设置保存', /已保存/.test(await toastText()) && (await ev(`(document.getElementById('login-badge-card') || document.getElementById('login-name')).textContent`)) === '已登录', await toastText());
+
+// 变更音源：重新为当前这首歌找 B 站视频并切过去
+await click('.rail-btn[data-view="search"]'); await sleep(300);
+const pickedSrc = await click('#src-btn');
+const srcList = await until(`!/正在为/.test(document.getElementById('view-search').textContent) && document.querySelectorAll('#view-search .list-item').length >= 1`, 30000);
+const nSrc = await ev(`document.querySelectorAll('#view-search .list-item').length`);
+await ev(`document.querySelector('#view-search .list-item').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
+const srcPlaying = await until(`(() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`, 20000);
+step('变更音源', pickedSrc && srcList && srcPlaying, `${nSrc} 个备选，双击后继续播放`);
+
+// 抽屉里用键盘选另一首播放
+await ev(`document.activeElement?.blur?.()`);
+await key('Escape'); await key('ArrowRight', true); await key('ArrowRight', true); await key('ArrowDown', true);
+await key('ArrowRight');
+const before = await ev(`document.getElementById('track-title').textContent`);
+await key('ArrowDown');
+const target = await ev(`[...document.querySelectorAll('#qd-list .list-item.is-selected')][0]?.querySelector('.qd-title')?.textContent || ''`);
+await key('Enter');
+const switched = await until(`document.getElementById('track-title').textContent === ${JSON.stringify(target)} && (() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`, 25000);
+step('抽屉键盘选曲播放', switched && target !== before && !(await ev(`document.getElementById('queue-drawer').classList.contains('open')`)), `《${before}》→《${target}》，抽屉自动收起`);
+
+// 窗口：双击顶栏切换最大化，再切回来
+const max0 = await ev(`document.body.classList.contains('is-maximized')`);
+await ev(`document.getElementById('topbar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
+const max1 = await until(`document.body.classList.contains('is-maximized') !== ${max0}`, 5000);
+await ev(`document.getElementById('topbar').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
+const max2 = await until(`document.body.classList.contains('is-maximized') === ${max0}`, 5000);
+step('双击顶栏最大化/还原', max1 && max2, '');
+
 // 四个视图
 for (const v of ['favs', 'playlist', 'settings', 'search']) {
   await ev(`document.querySelector('.rail-btn[data-view="${v}"]').click()`);
@@ -82,6 +159,14 @@ trail.push('光标同步=' + await ev(`[...document.querySelectorAll('#qd-list .
 await key('ArrowLeft');        trail.push('抽屉关=' + !(await ev(`document.getElementById('queue-drawer').classList.contains('open')`)));
 await key('Escape');           trail.push(await pane());
 step('键盘树', trail.join(' → ') === '导航 → 内容 → 播放 → 队列 → 抽屉开=true → 光标同步=true → 抽屉关=true → 导航', trail.join(' → '));
+
+// 调试钩子：入口文件末尾那段（用到 state / source / openSourcePicker）需要重新加载才生效
+await ev(`localStorage.setItem('limus-debug', '1')`);
+await send('Page.reload');
+await sleep(3500);
+const dbg = await ev(`({ ok: !!window.__limus, queue: window.__limus?.state?.queue?.length, pick: typeof window.__limus?.pickSource, src: typeof window.__limus?.source?.play })`);
+step('调试钩子（重载后）', dbg.ok && dbg.queue >= 1 && dbg.pick === 'function' && dbg.src === 'function', JSON.stringify(dbg));
+await ev(`localStorage.removeItem('limus-debug')`);   // 下次启动不再开启
 
 console.log(steps.join('\n'));
 console.log(`异常/错误：${errors.length}` + (errors.length ? '\n  ' + errors.join('\n  ') : ''));

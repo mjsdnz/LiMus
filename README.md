@@ -65,11 +65,13 @@
 
 | 区域 | 按键 |
 |---|---|
-| 全局 | `/` 搜索 · `Space` 播放暂停 · `Esc` 逐层收起 |
+| 全局 | `/` 搜索 · `Space` 播放暂停 · `Esc` 逐层收起（收起浮层；没有浮层时回到导航） |
 | 导航 | `↑↓` 选视图 · `Enter` 进入 |
-| 内容 | `↑↓` 选行 · `Enter` 播放 / 进入下一级 · `←` 回导航 |
+| 内容 | `↑↓` 选行 · `Enter` 播放 / 进入下一级 |
 | 正在播放 | `←→` 上一首 / 下一首 · `Enter` 沉浸层 · `↑↓` 音量 |
 | 队列 | `↑↓` 选曲 · `Enter` 播放 · `→` 展开抽屉 · `←` 收起 |
+
+普通方向键只做**当前区域内**的事；去别的区域一律用 `Alt + 方向`。
 
 搜索流程：输入关键词 `Enter` → 平台结果里 `Enter` 一首歌 → 进入该歌的 B 站音源列表 → `Enter` 播放。
 列表里单击是选中，双击或 `Enter` 才播放。
@@ -81,7 +83,7 @@
 ```powershell
 npm install
 
-# 冒烟测试：启动测试实例 → 走一遍主链路（搜索→播放→沉浸层→各视图→键盘树）→ 关闭。需要网络
+# 冒烟测试：启动测试实例 → 走 21 步（搜索→播放→沉浸层→直搜→右键菜单→配色→设置→变更音源→抽屉选曲→窗口键→键盘树）→ 关闭。需要网络
 pwsh -NoProfile -File scripts/smoke.ps1
 
 # 只启动测试版：把源码同步到 D:\LiMusDev 后运行（见下方说明），会先关掉旧实例
@@ -106,16 +108,38 @@ electron-preload.js         contextBridge：渲染层唯一能调用的接口 wi
 index.html                  唯一的页面：导航 / 内容 / 正在播放 / 频谱 / 队列 / 沉浸层 / 抽屉
 css/app.css                 全部样式：TUI 主题、6 套配色、各面板
 
-js/app.js                   渲染层主逻辑（搜索、找音源、播放、队列、键盘焦点树、各视图渲染）
-js/bili-source.js           音频播放封装（HTMLAudioElement + AnalyserNode）
-js/lyrics-engine.js         LRC 解析与时间同步
+js/app.js                   渲染层入口：只有启动顺序（约 50 行）
+js/keyboard.js              键盘焦点树：Alt+方向 在区域间移动，普通方向键在区域内起作用
+
+js/core/
+  store.js                    全局状态 state、配置 config、导航光标位置
+  dom.js                      取元素、转义、时间格式、toast、封面地址
+js/ui/
+  text-box.js                 TextBox：文字框，放得下就省略，选中时匀速滚动
+  list.js                     List：统一的列表行为（选中 / 激活 / 正在播放）
+  theme.js                    6 套配色的切换
+  spectrum.js                 字符频谱（底部面板 + 全屏）
+  now-layer.js                沉浸层
+  context-menu.js             右键菜单
+  window-controls.js          窗口键、双击顶栏最大化
+js/views/
+  router.js                   左侧导航 ↔ 视图
+  search.js                   两级搜索与结果渲染、B 站直搜
+  library.js                  音乐库：本地收藏、B 站收藏夹
+  playlist.js                 队列视图
+  settings.js                 设置与登录态
+js/playback/
+  player.js                   音频源、进度、播放控制、音量
+  track.js                    一首歌的播放流程：入队、后台匹配、歌词、面板文字
+  queue.js                    队列：持久化、去重、底部面板、抽屉、变更音源
+js/bilibili/
+  api.js                      B 站 / 网易云 / QQ 接口（主进程 require），含 WBI 签名
+  title-parser.js             B 站标题剥噪与候选提取
+  matcher.js                  双引擎正规化匹配与打分
+  relevance.js                搜索结果的音乐相关性打分
 js/model/song.js            Song / SongQueue：「一首歌 = 平台身份 + 多个视频音源」
-js/ui/text-box.js           TextBox：文字框，放得下就省略，选中时匀速滚动
-js/ui/list.js               List：统一的列表行为（选中 / 激活 / 正在播放）
-js/bilibili/api.js          B 站 / 网易云 / QQ 接口（主进程 require），含 WBI 签名
-js/bilibili/title-parser.js B 站标题剥噪与候选提取
-js/bilibili/matcher.js      双引擎正规化匹配与打分
-js/bilibili/relevance.js    搜索结果的音乐相关性打分
+js/lyrics-engine.js         LRC 解析与时间同步
+js/bili-source.js           音频播放封装（HTMLAudioElement + AnalyserNode）
 
 fonts/                      Departure Mono、GNU Unifont 及许可证
 build/                      应用图标
@@ -123,6 +147,7 @@ scripts/                    dev-start / dev-stop（测试实例）、smoke（冒
 ```
 
 `title-parser.js`、`matcher.js`、`relevance.js` 不依赖 DOM，可以在 node 里单独 import 做验证。
+往渲染层加新模块时读一下 [DESIGN.md §8](DESIGN.md) 的三条规则，都是踩过坑的。
 
 ### 文档
 
