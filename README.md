@@ -182,6 +182,7 @@ scripts/                    dev-start / dev-stop（测试实例）、smoke（冒
 | [DESIGN.md](DESIGN.md) | 技术设计：进程模型、数据流、匹配算法、Song 模型、接口清单、存储、发布流程、开发须知 |
 | [DESIGN-UI.md](DESIGN-UI.md) | 界面设计：设计语言、硬性规则、平铺骨架、键盘焦点树、TextBox / List 的语义 |
 | [STATUS.md](STATUS.md) | 当前状态：已验证的功能、已知问题、技术债、从哪里开始加功能 |
+| [TODO.md](TODO.md) | 待办：按优先级分组，每项带改法和验收标准 |
 | [CHANGELOG.md](CHANGELOG.md) | 逐版本变更记录 |
 
 ## 已知限制
