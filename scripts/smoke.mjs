@@ -176,7 +176,8 @@ const qBefore = await ev(`document.querySelectorAll('#queue-line .ql-row').lengt
 await ev(`window.__limus.playlists.setLoader((p) => p === 'netease' ? window.biliAPI.platform.playlists('netease', { uid: '1' }) : Promise.resolve({ ok: true, data: [] }))`);
 await ev(`window.__limus.playlists.render()`);
 const plRows = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 10`, 30000);
-step('歌单页签 · 列表', plRows && await ev(`document.querySelector('#view-favs .fav-tab[data-tab="pl"]').classList.contains('active')`), plRows ? `${await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`)} 个歌单` : '没渲染出来');
+// 歌单超过 60 个就是虚拟列表，DOM 里只有看得见的几十行：条数要按数据算，不能数 DOM
+step('歌单页签 · 列表', plRows && await ev(`document.querySelector('#view-favs .fav-tab[data-tab="pl"]').classList.contains('active')`), plRows ? `${await ev(`window.__limus.state.currentList.items.length`)} 个歌单` : '没渲染出来');
 const small = await ev(`(() => { const it = window.__limus.state.currentList.items.filter(x => x.count > 0).sort((a, b) => a.count - b.count); const p = it[0]; return p ? { id: p.id, name: p.name, provider: p.provider, isOwn: p.isOwn, creator: p.creator, count: p.count } : null; })()`);
 await ev(`window.__limus.playlists.open(${JSON.stringify(small)})`);
 const gotSongs = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 1`, 30000);

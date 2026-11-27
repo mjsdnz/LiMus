@@ -1017,6 +1017,9 @@ input[type="range"]:hover::-webkit-slider-thumb { background: var(--accent); bor
   will-change: transform;
 }
 
+/* 虚拟列表：上下两个占位块撑出总高度，中间只有看得见的那几十行（见 ui/list.js） */
+.list-spacer { flex: none; width: 0; overflow: hidden; pointer-events: none; }
+
 /* List 类统一的两个状态 */
 .list-item.is-selected {
   outline: 1px solid var(--accent);
