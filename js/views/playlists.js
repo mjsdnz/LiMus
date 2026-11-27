@@ -18,10 +18,16 @@ const PLATFORM_LABEL = { netease: '网易云', qq: 'QQ 音乐' };
 const isLoggedIn = (p) => (p === 'netease' ? !!config.hasNetease : !!config.hasQq);
 
 // 取歌单列表的方式。默认走主进程（需要登录）；自动化测试可以换成读公开账号的那条路，
-// 这样不登录也能把「列表 → 内容页 → 加入队列 → 播放」整条流程走通
+// 这样不登录也能把「列表 → 内容页 → 加入队列 → 播放」整条流程走通。
+// 两种方式返回的都是 IPC 的 {ok, data}，统一在下面拆包——拆包逻辑只有一份，测试走的就是它。
+//（之前测试入口直接返回数组，绕开了拆包，于是「忘了主进程返回带一层 {ok,data}」这个 bug 溜到了真实登录时才炸）
 let loader = null;
 export function setPlaylistLoader(fn) { loader = typeof fn === 'function' ? fn : null; }
-const loadPlaylists = (p) => (loader ? loader(p) : api.platform.playlists(p));
+const unwrap = (r) => {
+  if (!r || !r.ok) throw new Error((r && r.error) || '加载失败');
+  return r.data || [];
+};
+const loadPlaylists = (p) => Promise.resolve(loader ? loader(p) : api.platform.playlists(p)).then(unwrap);
 
 function tabsAndHead() {
   return `<div class="page-head"><h1>音乐库</h1><p>网易云音乐与 QQ 音乐账号里的歌单（在线，只读）</p></div>` + favTabsHtml();

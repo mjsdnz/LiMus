@@ -172,7 +172,8 @@ step('调试钩子（重载后）', dbg.ok && dbg.queue >= 1 && dbg.pick === 'fu
 // 前后备份并恢复队列，不在测试实例里留东西。
 const qBackup = await ev(`localStorage.getItem('bm-queue')`);
 const qBefore = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
-await ev(`window.__limus.playlists.setLoader((p) => p === 'netease' ? window.biliAPI.platform.playlists('netease', { uid: '1' }).then(r => r.ok ? r.data : Promise.reject(new Error(r.error))) : Promise.resolve([]))`);
+// loader 返回的也是 {ok, data}：和真实登录走同一段拆包逻辑
+await ev(`window.__limus.playlists.setLoader((p) => p === 'netease' ? window.biliAPI.platform.playlists('netease', { uid: '1' }) : Promise.resolve({ ok: true, data: [] }))`);
 await ev(`window.__limus.playlists.render()`);
 const plRows = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 10`, 30000);
 step('歌单页签 · 列表', plRows && await ev(`document.querySelector('#view-favs .fav-tab[data-tab="pl"]').classList.contains('active')`), plRows ? `${await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`)} 个歌单` : '没渲染出来');
@@ -191,6 +192,20 @@ await key('Enter');                         // 播放第一首：此时才去 B 
 const autoPlayed = await until(`(() => { const a = document.querySelector('audio'); const s = window.__limus.state.queue[window.__limus.state.index]; return !!a && !a.paused && a.currentTime > 0.5 && !!s.bvid; })()`, 45000);
 const played = await ev(`(() => { const s = window.__limus.state.queue[window.__limus.state.index]; return { title: document.getElementById('track-title').textContent, bvid: s.bvid, sources: s.sources.length }; })()`);
 step('自动找 B 站音源并播放', autoPlayed && played.title === plTarget.title && played.sources >= 1, `《${played.title}》 → ${played.bvid || '（无）'}`);
+
+// 真实登录路径：开发机上登录过网易云 / QQ 音乐才有。清掉测试入口，让歌单列表走主进程的真实返回。
+//（「主进程返回带一层 {ok, data}」那个 bug 就是因为只有这条路没被自动化走到才漏掉的）
+const loggedProviders = await ev(`['netease','qq'].filter(p => (p === 'netease' ? window.__limus.getConfig().hasNetease : window.__limus.getConfig().hasQq))`);
+if (loggedProviders.length) {
+  await ev(`window.__limus.playlists.setLoader(null)`);
+  await ev(`window.__limus.playlists.render()`);
+  const realOk = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 1`, 30000);
+  const realRows = await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`);
+  const realErr = await ev(`[...document.querySelectorAll('#view-favs .empty-tip')].map(e => e.textContent).find(t => /加载失败|code=/.test(t)) || ''`);
+  step(`真实登录的歌单列表（${loggedProviders.join(' + ')}）`, realOk && !realErr, realOk ? `${realRows} 个歌单` : (realErr || '没渲染出来'));
+} else {
+  step('真实登录的歌单列表', true, '未登录任何平台，跳过');
+}
 // 恢复队列并重载（重载前先停播，避免再触发保存）
 await ev(`document.querySelector('audio').pause(); localStorage.setItem('bm-queue', ${JSON.stringify(qBackup)}); localStorage.removeItem('limus-debug');`);
 await send('Page.reload'); await sleep(3500);

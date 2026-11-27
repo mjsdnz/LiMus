@@ -154,15 +154,18 @@ async function qqAccount() {
     const code = qqCode(j, 'req_0');
     if (code !== 0) return { loggedIn: false, expired: true, code };
     const d = j.req_0?.data || {};
-    // 返回结构随版本变过：用户信息可能直接在 data 下，也可能包在 creator / userinfo 里
-    const u = d.creator || d.userinfo || d;
+    // 返回结构随版本变过：实测是 { info: { nick, logo } }；也兼容用户信息包在 creator / userinfo 里或直接在 data 下
+    const u = d.info || d.creator || d.userinfo || d;
     const uin = String(d.uin || u.uin || qqUin() || '').replace(/\D/g, '');
-    return {
+    const info = {
       loggedIn: true,
       uin,
       nickname: u.nick || u.nickname || u.name || u.nick_name || '',
-      avatar: pic(u.headpic || u.avatar || u.head_pic_url || u.headpicurl || ''),
+      avatar: pic(u.logo || u.headpic || u.avatar || u.head_pic_url || u.headpicurl || ''),
     };
+    // 登录有效但昵称 / 头像没读出来：字段名可能又变了，把字段名打到主进程控制台（不打值，那是用户的个人资料）
+    if (!info.nickname) console.warn('[platform] QQ 账号已登录但没读到昵称，返回的字段名：', Object.keys(d).join(','), '/', u && typeof u === 'object' ? Object.keys(u).join(',') : typeof u);
+    return info;
   } catch (e) {
     return { loggedIn: false, error: e.message };
   }
