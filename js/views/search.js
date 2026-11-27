@@ -6,7 +6,7 @@ import { parseTitle } from '../bilibili/title-parser.js';
 import { $, applyCoverImg, esc, fmtTime } from '../core/dom.js';
 import { api, state } from '../core/store.js';
 import { focusPane, paintFocus, resetListCursor } from '../keyboard.js';
-import { applyNewSource } from '../playback/queue.js';
+import { applyNewSource, leaveSourcePicker } from '../playback/queue.js';
 import { makeTrackFromSong, startTrack } from '../playback/track.js';
 import { List } from '../ui/list.js';
 import { TextBox } from '../ui/text-box.js';
@@ -148,6 +148,8 @@ export function renderPlatformResults() {
 /** 二级：用平台歌曲信息找 B 站音源 */
 export async function openSongSources(song) {
   state.song = song;
+  state.pickerSong = null;      // 从一级进二级是普通模式，不是「变更音源」
+  state.pickerFrom = null;
   loadingTip(`正在 B 站搜索「${song.name} ${song.artist}」音源…`);
   const res = await api.sourceSearch({ name: song.name, artist: song.artist });
   if (!res.ok) {
@@ -167,8 +169,11 @@ export async function openSongSources(song) {
 /** 二级结果：B 站音源列表（元数据来自平台歌曲） */
 export function renderSourceResults(opts = {}) {
   const wrap = $('view-search');
+  // 「变更音源」模式以 state.pickerSong 为准：重新渲染时 opts 会丢（比如切「仅音乐」），
+  // 之前一丢就变回普通二级列表，选一个视频成了新入队播放，而不是换音源
+  const picker = opts.picker === undefined ? !!state.pickerSong : !!opts.picker;
   // 不能用 state.song：它会被切歌/匹配等流程改写，导致"给上一首歌换音源"
-  const song = opts.song || state.song;
+  const song = opts.song || (picker ? state.pickerSong : state.song);
   wrap.innerHTML = '';
 
   const crumb = document.createElement('div');
@@ -184,13 +189,15 @@ export function renderSourceResults(opts = {}) {
     // 重新打分排序，不必回后端
     state.videos = rankMusicResults(state.videos.map(({ musicScore, musicReasons, ...rest }) => rest), {
       filter: state.musicOnly,
-      targetSec: state.song?.durationSec || 0,
+      targetSec: song.durationSec || 0,
     });
     renderSourceResults();
   });
+  // 「返回」回哪儿：普通二级回平台结果；变更音源回进来之前的地方（歌单 / 音乐库 / 队列…）
+  const backLabel = picker ? (state.pickerFrom?.label || '返回') : '平台结果';
   crumb.className = 'search-crumb';
   crumb.innerHTML = `
-    <button class="crumb-back" id="crumb-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>平台结果</span></button>
+    <button class="crumb-back" id="crumb-back"><svg class="icon" style="width:14px;height:14px"><use href="#i-chevron"/></svg><span>${backLabel}</span></button>
     <div class="crumb-song"><img alt="" /><div class="crumb-text"></div></div>
     <span class="crumb-count">${state.videos.length} 个音源</span>`;
   // 标题/歌手同样走 TextBox，永久选中态（这首歌就是当前对象，文字要完整展示）
@@ -255,14 +262,15 @@ export function renderSourceResults(opts = {}) {
 
       row.querySelector('.row-play').addEventListener('click', (e) => {
         e.stopPropagation();
-        if (opts.picker) applyNewSource(song, v);
+        // 变更音源：换完回到进来之前的地方
+        if (picker) applyNewSource(song, v).then(leaveSourcePicker);
         else startTrack(track);
       });
       return row;
     },
-    onActivate: (v) => (opts.picker
-      ? applyNewSource(song, v)
-      : startTrack(makeTrackFromSong(song, v))),   // 双击 / Enter
+    // 双击 / Enter
+    onActivate: (v) => (picker ? applyNewSource(song, v).then(leaveSourcePicker)
+      : startTrack(makeTrackFromSong(song, v))),
   });
   list.setItems(state.videos);
   // 高亮当前正在播放的那个音源
@@ -271,7 +279,7 @@ export function renderSourceResults(opts = {}) {
   state.currentList = list;
   paintFocus();
 
-  $('crumb-back').addEventListener('click', renderPlatformResults);
+  $('crumb-back').addEventListener('click', () => (picker ? leaveSourcePicker() : renderPlatformResults()));
   markPlayingRow(state.queue[state.index]?.bvid);
 }
 
@@ -328,8 +336,10 @@ export function renderSearchResults() {
 }
 
 export function markPlayingRow(bvid) {
+  // bvid 为空（平台歌单里的歌还没找到音源）时必须全部清掉：
+  // 没有 data-bvid 的行和它比较会得到 undefined === undefined，整列都被标成「正在播放」
   document.querySelectorAll('.result-row').forEach((r) =>
-    r.classList.toggle('playing', r.dataset.bvid === bvid));
+    r.classList.toggle('playing', !!bvid && r.dataset.bvid === bvid));
 }
 
 $('search-btn').addEventListener('click', () => doSearch());

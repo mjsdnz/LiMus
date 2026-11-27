@@ -10,7 +10,8 @@ import { showContextMenu } from '../ui/context-menu.js';
 import { List } from '../ui/list.js';
 import { TextBox } from '../ui/text-box.js';
 import { updatePlaylistView } from '../views/playlist.js';
-import { goView } from '../views/router.js';
+import { goView, switchView } from '../views/router.js';
+import { renderPlaylistTab, reopenCurrentPlaylist } from '../views/playlists.js';
 import { loadingTip, renderSourceResults } from '../views/search.js';
 import { playIndex, source } from './player.js';
 import { makeTrackFromSong, startTrack } from './track.js';
@@ -127,8 +128,18 @@ export function updateQueueLine() {
 // ---------------------------------------------------------------------------
 // 变更音源：为一首已在队列里的歌重新挑 B 站视频（复用二级列表的渲染）
 // ---------------------------------------------------------------------------
+/** 「变更音源」的返回按钮上写的地名：回到进来之前的那个视图 */
+function pickerBackLabel(view, favTab) {
+  if (view === 'favs') return favTab === 'pl' ? '歌单' : '音乐库';
+  if (view === 'playlist') return '队列';
+  if (view === 'settings') return '设置';
+  return '返回';
+}
+
 export async function openSourcePicker(song) {
   state.pickerSong = song;        // 只记录"这次在给谁换音源"
+  // 记住从哪进来的：选完音源、或者点「返回」，都回到这里，而不是一律回搜索
+  state.pickerFrom = { view: state.view, favTab: state.favTab, label: pickerBackLabel(state.view, state.favTab) };
   goView('search');
   const songName = song.name || song.title || '';
   const songArtist = song.artist || song.artistText || '';
@@ -158,6 +169,26 @@ export async function applyNewSource(song, v) {
   }
   toast(`已切换音源：${v.title.slice(0, 18)}`);
   await startTrack(song);
+}
+
+/** 离开「变更音源」：回到进来之前的地方（歌单内容页 / 音乐库页签 / 其它视图） */
+export function leaveSourcePicker() {
+  const from = state.pickerFrom;
+  state.pickerFrom = null;
+  state.pickerSong = null;
+  if (!from) { goView('search'); return; }
+  if (from.view === 'favs') {
+    state.favTab = from.favTab;       // 要在切换视图之前设好
+    if (from.favTab === 'pl') {
+      // 回到刚才点开的那个歌单。这里不走 goView：它会触发页签列表加载，
+      // 和紧接着的歌单内容页抢着写同一块 DOM（页签那边后完成，会把歌单页盖掉）。只切视图，直接开歌单
+      switchView('favs');
+      return reopenCurrentPlaylist() || renderPlaylistTab();
+    }
+    goView('favs');
+    return;
+  }
+  goView(from.view);
 }
 
 /** 插到当前曲目之后播放（按 bvid 去重，避免同一视频重复入队） */
@@ -387,6 +418,20 @@ export function playPlatformSong(p) {
   if (i < 0) {
     i = insertPos();
     state.queue.splice(i, 0, song);
+  } else {
+    // 队列里已经有这首歌：以歌单里的平台信息为准校正它。
+    //（歌单是这首歌身份的来源；队列里的条目可能被别的流程改过，比如早期自动找音源时标题被写成了视频标题）
+    const ex = state.queue[i];
+    if (ex !== song && (ex.title !== song.title || !ex.canonical)) {
+      ex.title = song.title;
+      ex.name = song.title;
+      ex.artistText = song.artistText;
+      ex.canonical = true;
+      ex.matched = true;
+      ex.confidence = 'high';
+      if (song.coverNet) ex.coverNet = song.coverNet;
+      saveQueue();
+    }
   }
   state.index = i;
   startTrack(state.queue[i]);

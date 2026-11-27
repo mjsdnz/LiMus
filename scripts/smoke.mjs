@@ -187,11 +187,24 @@ const qAfter = await ev(`document.querySelectorAll('#queue-line .ql-row').length
 step('全部加入队列', qAfter === qBefore + nSongs, `队列 ${qBefore} → ${qAfter}`);
 const plTarget = await ev(`window.__limus.state.currentList.items[0]`);
 await ev(`document.activeElement?.blur?.()`);
-await key('Escape'); await key('Enter');   // 回导航 → 进内容区（光标在第 0 行）
+// 用 Alt+→ 进内容区。不能写「Esc + Enter」：那是「导航 → 音乐库」，会把歌单内容页重新加载成歌单列表
+await key('Escape'); await key('ArrowRight', true);
 await key('Enter');                         // 播放第一首：此时才去 B 站找音源
+const maxWhite = await (async () => { let mx = 0; const t0 = Date.now(); while (Date.now() - t0 < 2500) { mx = Math.max(mx, await ev(`document.querySelectorAll('#view-favs .result-row.playing').length`).catch(() => 0)); await sleep(120); } return mx; })();
 const autoPlayed = await until(`(() => { const a = document.querySelector('audio'); const s = window.__limus.state.queue[window.__limus.state.index]; return !!a && !a.paused && a.currentTime > 0.5 && !!s.bvid; })()`, 45000);
-const played = await ev(`(() => { const s = window.__limus.state.queue[window.__limus.state.index]; return { title: document.getElementById('track-title').textContent, bvid: s.bvid, sources: s.sources.length }; })()`);
-step('自动找 B 站音源并播放', autoPlayed && played.title === plTarget.title && played.sources >= 1, `《${played.title}》 → ${played.bvid || '（无）'}`);
+const played = await ev(`(() => { const s = window.__limus.state.queue[window.__limus.state.index]; return { title: s.title, canonical: s.canonical, bvid: s.bvid, sources: s.sources.length, white: document.querySelectorAll('#view-favs .result-row.playing').length, active: [...document.querySelectorAll('#view-favs .result-list .list-item.is-active .result-title')].map(e => e.textContent) }; })()`);
+step('自动找 B 站音源并播放', autoPlayed && played.title === plTarget.title && played.canonical === true && played.sources >= 1, `《${played.title}》 → ${played.bvid || '（无）'}`);
+// 找音源的那几秒 bvid 还是空的：没有 data-bvid 的行不能被整列标成「正在播放」（曾经整列变白）
+step('播放时列表不整列变白', maxWhite <= 1 && played.white === 0, `最多同时变白 ${maxWhite} 行，残留 ${played.white} 行`);
+step('正在播放的那一行反色', played.active.length === 1 && played.active[0] === played.title, `反色行：${played.active.join(' / ') || '（无）'}`);
+// 变更音源 → 「返回」：回到刚才的歌单内容页（不是歌单列表，更不是搜索）
+await ev(`window.__limus.pickSource()`); await sleep(300);
+await until(`!!document.getElementById('crumb-back')`, 20000);
+const backLabel = await ev(`document.getElementById('crumb-back').textContent.trim()`);
+await click('#crumb-back'); await sleep(300);
+await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 1`, 30000);
+const backTo = await ev(`({ tab: document.querySelector('#view-favs .fav-tab.active')?.dataset.tab, title: document.querySelector('#view-favs .crumb-title')?.textContent, rows: document.querySelectorAll('#view-favs .result-list .list-item').length })`);
+step('变更音源 → 返回歌单', backLabel === '歌单' && backTo.tab === 'pl' && backTo.title === small.name && backTo.rows === nSongs, `「${backLabel}」→《${backTo.title}》${backTo.rows} 行`);
 
 // 真实登录路径：开发机上登录过网易云 / QQ 音乐才有。清掉测试入口，让歌单列表走主进程的真实返回。
 //（「主进程返回带一层 {ok, data}」那个 bug 就是因为只有这条路没被自动化走到才漏掉的）

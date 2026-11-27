@@ -51,7 +51,16 @@ async function ensureSource(song) {
     : [];
   if (!videos.length) return null;
   song.sources = song.sources.filter((s) => s && s.bvid);   // 去掉不是视频的占位
-  song.addSource(videos[0]);
+  // 不能把搜索结果直接挂上去：它身上带着「未匹配」的标记（canonical / confidence），
+  // 同步到歌曲上之后播放流程会以为这首歌没被平台定名，再跑一遍标题匹配，把歌名换成别的版本。
+  // 用 makeTrackFromSong 构造一个干净的音源：元数据仍以平台为准。
+  const track = makeTrackFromSong({
+    name: song.title, artist: song.artistText, cover: song.coverNet,
+    album: song.album || song.albumText || '',
+    durationSec: song.durationSec || song.duration || 0,
+    source: song.songSource, id: song.netSongId || song.qqSongMid,
+  }, videos[0]);
+  song.addSource(track);
   song.switchSource(song.sources.length - 1);                // 平铺字段（bvid / cid / duration…）到 song 上
   saveQueue();
   return song.current;
@@ -98,6 +107,8 @@ export async function startTrack(track) {
   updatePlaylistView();
   saveQueue();
   refreshSourceBtn(track);   // 传当前这首（Song），不依赖 state.index
+  // 通知各处「当前曲变了」（歌单内容页据此把正在播放的那一行标成反色；按 key 匹配，不依赖 bvid）
+  document.dispatchEvent(new CustomEvent('limus:track-changed', { detail: { key: track.key || Song.keyOf(track) } }));
 
   // 平台歌单来的歌只有平台身份、没有 B 站视频：到这一步才去找音源（和二级音源列表同一套排序）
   if (track instanceof Song && !(track.current && track.current.bvid)) {

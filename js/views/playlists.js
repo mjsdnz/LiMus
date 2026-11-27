@@ -7,6 +7,7 @@
 import { $, applyCoverImg, esc, fmtTime, toast } from '../core/dom.js';
 import { api, config, state } from '../core/store.js';
 import { paintFocus } from '../keyboard.js';
+import { Song } from '../model/song.js';
 import { addSongsToQueue, playPlatformSong } from '../playback/queue.js';
 import { List } from '../ui/list.js';
 import { TextBox } from '../ui/text-box.js';
@@ -36,9 +37,34 @@ function tabsAndHead() {
 // 期间用户可能已经切到别的页签 / 视图：切走了就别再动这块 DOM
 const stillHere = () => state.view === 'favs' && state.favTab === 'pl';
 
+/** 当前点开的歌单（变更音源之后要回到这里）；当前曲目列表里 平台身份 key → 行号 */
+let currentPlaylist = null;
+let songKeys = null;
+
+/** 回到刚才点开的歌单（用于从「变更音源」返回） */
+export function reopenCurrentPlaylist() {
+  if (currentPlaylist) return openPlatformPlaylist(currentPlaylist);
+}
+
+// 当前曲变了（播放 / 切歌 / 自动下一首）：内容页里正在播放的那一行跟着反色
+document.addEventListener('limus:track-changed', (e) => {
+  const list = state.currentList;
+  if (!list || !songKeys || !stillHere()) return;
+  const key = e.detail && e.detail.key;
+  list.setActive(key && songKeys.has(key) ? songKeys.get(key) : -1);
+});
+
+const platformKey = (s) => Song.keyOf({ netSongId: s.platform === 'netease' ? s.id : null, qqSongMid: s.platform === 'qq' ? s.id : null });
+
+// 页签列表和歌单内容页都是异步渲染、写同一块 DOM。从「变更音源」返回时 goView 会触发页签加载，
+// 紧接着又要打开歌单：两边抢着写，页签那边后完成就会把歌单页盖掉。
+// 用一个序号裁决：谁后发起谁说了算，先发起的那次渲染完成后发现序号变了就直接放弃。
+let renderSeq = 0;
+
 /** 页签主页面：两个账号的歌单合成一张列表 */
 export async function renderPlaylistTab() {
   const wrap = $('view-favs');
+  const mySeq = ++renderSeq;
   wrap.innerHTML = tabsAndHead() + '<div class="empty-tip">加载歌单…</div>';
   bindFavTabs();
 
@@ -53,10 +79,12 @@ export async function renderPlaylistTab() {
     try { return { p, list: await loadPlaylists(p) }; }
     catch (e) { return { p, error: (e && e.message) || '加载失败' }; }
   }));
-  if (!stillHere()) return;
+  if (!stillHere() || mySeq !== renderSeq) return;     // 期间已经切走，或者又打开了某个歌单
 
   wrap.innerHTML = tabsAndHead();
   bindFavTabs();
+  currentPlaylist = null;     // 回到了歌单列表
+  songKeys = null;
 
   const notices = [
     ...PLATFORMS.filter((p) => !isLoggedIn(p)).map((p) => `未登录${PLATFORM_LABEL[p]}`),
@@ -113,6 +141,9 @@ export async function renderPlaylistTab() {
 /** 点进一个歌单：曲目列表。逐首播放，或整张加入队列 */
 export async function openPlatformPlaylist(pl) {
   const wrap = $('view-favs');
+  const mySeq = ++renderSeq;     // 后发起：还在路上的页签列表渲染会让位
+  currentPlaylist = pl;
+  songKeys = null;
   wrap.innerHTML = favTabsHtml() + '<div class="empty-tip">加载中…</div>';
   bindFavTabs();
 
@@ -199,6 +230,10 @@ export async function openPlatformPlaylist(pl) {
     onActivate: (s) => playPlatformSong(s),
   });
   list.setItems(songs);
+  // 记下 平台身份 key → 行号：之后每次切歌，limus:track-changed 都靠它把正在播放的那一行标成反色
+  songKeys = new Map(songs.map((s, i) => [platformKey(s), i]));
+  const cur = state.queue[state.index];
+  list.setActive(cur && songKeys.has(cur.key) ? songKeys.get(cur.key) : -1);
   state.currentList = list;
   paintFocus();
 }

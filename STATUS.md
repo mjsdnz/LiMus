@@ -11,7 +11,7 @@ Electron 桌面音乐播放器。B 站视频作音源，元数据（歌名 / 歌
 
 ## 二、现在能用的（2026-11-27 实测）
 
-冒烟测试 27 步全部通过，0 异常（`pwsh -NoProfile -File scripts/smoke.ps1`）：
+冒烟测试 31 步全部通过，0 异常（`pwsh -NoProfile -File scripts/smoke.ps1`）：
 
 ```
 启动（字体、队列恢复） → 搜索 → 进二级音源 → 播放 → 沉浸层 → 频谱
@@ -70,7 +70,7 @@ Electron 桌面音乐播放器。B 站视频作音源，元数据（歌名 / 歌
 ## 五、怎么测、怎么发
 
 ```powershell
-# 冒烟：启动测试实例 → 走 27 步 → 关闭。需要网络，大约 3 分钟
+# 冒烟：启动测试实例 → 走 31 步 → 关闭。需要网络，大约 3 分钟
 pwsh -NoProfile -File scripts/smoke.ps1
 
 # 只启动，自己看界面
