@@ -476,6 +476,14 @@ img { display: block; }
 .btn-find:hover { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 .song-row.playing .btn-find { color: var(--bg-2); border-color: var(--bg-2); }
 
+/* 「音乐库 → 歌单」的行用的是 result-row：「打开」同样悬停才出现 */
+.result-row:hover .btn-find { opacity: 1; }
+.result-row.is-active .btn-find { color: var(--bg-2); border-color: var(--bg-2); }
+/* 歌单内容页顶部的右侧操作（全部加入队列 / 播放全部） */
+.crumb-actions { flex: none; margin-left: auto; display: flex; gap: 6px; }
+.crumb-actions .btn { height: 20px; padding: 0 8px; font-size: 12px; }
+.crumb-actions .btn[disabled] { opacity: 0.5; pointer-events: none; }
+
 /* --------------------------------------------------------------------------
    面包屑 / tabs
    -------------------------------------------------------------------------- */

@@ -1,9 +1,10 @@
 /**
- * views/settings.js — 「设置」视图：配置项、B 站登录态。
+ * views/settings.js — 「设置」视图：配置项、B 站 / 网易云 / QQ 音乐的登录态。
  */
 import { $, toast } from '../core/dom.js';
 import { api, config, setConfig, state } from '../core/store.js';
 import { applyTheme } from '../ui/theme.js';
+import { loadFavsView } from './library.js';
 
 // ---------------------------------------------------------------------------
 // 设置视图
@@ -101,3 +102,64 @@ $('bili-logout-btn')?.addEventListener('click', async () => {
   renderAccount({ loggedIn: false });
   toast('已退出登录');
 });
+
+// ---------------------------------------------------------------------------
+// 音乐平台账号（网易云音乐 / QQ 音乐）：登录后可在「音乐库 → 歌单」浏览自己的歌单
+// ---------------------------------------------------------------------------
+const PLATFORM_LABELS = { netease: '网易云音乐', qq: 'QQ 音乐' };
+const PLATFORMS = ['netease', 'qq'];
+
+/** 单个平台的账号区：徽标 + 昵称 + 登录 / 退出按钮的显隐 */
+export function renderPlatformAccount(provider, info = {}) {
+  const loggedIn = !!info.loggedIn;
+  const expired = !loggedIn && !!info.expired;
+  const badge = $(`acc-${provider}-badge`);
+  if (badge) {
+    badge.textContent = loggedIn ? '已登录' : (expired ? '已过期' : '未登录');
+    badge.className = 'badge ' + (loggedIn ? 'badge-ok' : 'badge-dim');
+  }
+  const name = $(`acc-${provider}-name`);
+  if (name) name.textContent = loggedIn ? (info.nickname || '已登录') : (expired ? '登录已过期，请重新登录' : '未登录');
+  document.querySelectorAll(`.acc-login[data-provider="${provider}"]`).forEach((b) => b.classList.toggle('hidden', loggedIn));
+  document.querySelectorAll(`.acc-logout[data-provider="${provider}"]`).forEach((b) => b.classList.toggle('hidden', !loggedIn));
+}
+
+/** 登录态变化后，如果正停在音乐库的「歌单」页签，顺手刷新 */
+function refreshPlaylistTab() {
+  if (state.view === 'favs' && state.favTab === 'pl') loadFavsView();
+}
+
+for (const p of PLATFORMS) {
+  document.querySelector(`.acc-login[data-provider="${p}"]`)?.addEventListener('click', async () => {
+    toast(`已打开${PLATFORM_LABELS[p]}登录窗口，登录后自动识别`);
+    try { await api.platform.login(p); } catch (e) { toast('打开登录窗口失败：' + (e.message || '')); }
+  });
+  document.querySelector(`.acc-logout[data-provider="${p}"]`)?.addEventListener('click', async () => {
+    await api.platform.logout(p).catch(() => {});
+    try { setConfig(await api.getConfig()); } catch { /* 忽略 */ }
+    renderPlatformAccount(p, { loggedIn: false });
+    toast(`已退出${PLATFORM_LABELS[p]}登录`);
+    refreshPlaylistTab();
+  });
+  // 登录窗口里登录成功后，主进程会把登录态推过来
+  api.platform.onLoginState(p, async (s) => {
+    try { setConfig(await api.getConfig()); } catch { /* 忽略 */ }
+    renderPlatformAccount(p, s && s.loggedIn ? s : { loggedIn: false });
+    if (s && s.silent === false) {
+      toast(s.loggedIn ? `已登录${PLATFORM_LABELS[p]}：${s.nickname || ''}` : `已退出${PLATFORM_LABELS[p]}登录`);
+      refreshPlaylistTab();
+    }
+  });
+}
+
+/** 启动与进入设置页时向主进程核对两家的登录态（有 Cookie 但已过期 → 显示「已过期」） */
+export async function refreshPlatformAccounts() {
+  for (const p of PLATFORMS) {
+    try {
+      const st = await api.platform.status(p);
+      renderPlatformAccount(p, st || { loggedIn: false });
+    } catch {
+      renderPlatformAccount(p, { loggedIn: p === 'netease' ? config.hasNetease : config.hasQq });
+    }
+  }
+}

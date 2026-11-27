@@ -2,6 +2,7 @@
  * playback/track.js — 一首歌的播放流程：入队、后台正规化、歌词、正在播放面板与沉浸层的文字。
  */
 import { matchMusic } from '../bilibili/matcher.js';
+import { rankMusicResults } from '../bilibili/relevance.js';
 import { parseTitle } from '../bilibili/title-parser.js';
 import { $, applyCoverImg, esc, setStatusBar, toast } from '../core/dom.js';
 import { api, config, state } from '../core/store.js';
@@ -39,6 +40,23 @@ export function makeTrackFromSong(song, video) {
   };
 }
 
+/**
+ * 给一首还没有音源的歌找一个 B 站视频：用歌名 + 歌手搜，按「与曲目时长的吻合度」挑最优的一个。
+ * @returns 找到的音源对象；没找到返回 null
+ */
+async function ensureSource(song) {
+  const res = await api.sourceSearch({ name: song.title, artist: song.artistText }).catch(() => ({ ok: false }));
+  const videos = res && res.ok
+    ? rankMusicResults(res.data || [], { filter: state.musicOnly, targetSec: song.durationSec || song.duration || 0 })
+    : [];
+  if (!videos.length) return null;
+  song.sources = song.sources.filter((s) => s && s.bvid);   // 去掉不是视频的占位
+  song.addSource(videos[0]);
+  song.switchSource(song.sources.length - 1);                // 平铺字段（bvid / cid / duration…）到 song 上
+  saveQueue();
+  return song.current;
+}
+
 /** 立即播放 + 后台正规化匹配 */
 export async function startTrack(track) {
   state.matchToken++;
@@ -65,8 +83,9 @@ export async function startTrack(track) {
       song = new Song(song);            // 旧数据升级
       state.queue[existingIdx] = song;
     }
-    song.addSource(track);              // 合并音源
-    const idx = song.sources.findIndex((x) => x.bvid === track.bvid);
+    // 从队列 / 抽屉 / 平台歌单里重播时，传进来的就是队列里那个对象本身，不能把它自己当成音源再加一遍
+    if (track !== song) song.addSource(track);              // 合并音源
+    const idx = song.sources.findIndex((x) => x.bvid && x.bvid === track.bvid);
     if (idx >= 0) song.switchSource(idx);  // 切到这次点的那个视频
     track = song;
     state.index = existingIdx;
@@ -79,6 +98,20 @@ export async function startTrack(track) {
   updatePlaylistView();
   saveQueue();
   refreshSourceBtn(track);   // 传当前这首（Song），不依赖 state.index
+
+  // 平台歌单来的歌只有平台身份、没有 B 站视频：到这一步才去找音源（和二级音源列表同一套排序）
+  if (track instanceof Song && !(track.current && track.current.bvid)) {
+    toast(`正在为「${track.title}」找 B 站音源…`, 1600);
+    const found = await ensureSource(track);
+    if (token !== state.matchToken) return;            // 等音源的时候已经切到别的歌
+    if (!found) {
+      toast(`没找到「${track.title}」的 B 站音源`);
+      setPlayBtn(false);
+      return;
+    }
+    markPlayingRow(track.bvid);
+    refreshSourceBtn(track);
+  }
 
   try {
     await source.load(track, config.audioQuality);

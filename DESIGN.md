@@ -114,6 +114,23 @@ Song
 
 为什么要这样做：同一首歌在 B 站有大量视频（不同 UP、MV、翻唱、完整版）。按视频入队会让队列里同一首歌出现很多次。
 
+### 暂时没有音源的 Song
+
+平台歌单里的歌入队时**只有平台身份，没有 B 站视频**（`sources` 为空，`bvid` 为空）：
+
+```
+songFromPlatform(p)        queue.js：平台歌曲 → Song，key = netease:<id> / qq:<mid>
+addSongsToQueue(list)      整批插到当前曲之后（已在队列里的跳过）
+playPlatformSong(p)        单首：入队并立即 startTrack
+```
+
+`startTrack` 发现曲目没有音源（`current` 为空或没有 `bvid`）时才调用 `ensureSource(song)`：
+用歌名 + 歌手搜 B 站，按与曲目时长的吻合度挑最优的一个（和二级音源列表同一套排序），加为音源后继续播放；
+一个都没找到就提示并停住，条目留在队列里，可以手动「变更音源」。
+
+好处：上千首的歌单导入是瞬间完成的，只为真正播放的那几首去搜 B 站。
+注意：从队列 / 抽屉 / 歌单里重播时，传给 `startTrack` 的就是队列里那个对象本身，不能再把它自己当成音源加一遍。
+
 ## 6. 接口清单
 
 全部在 `js/bilibili/api.js`（CommonJS，主进程 require），通过 `bili-request { name, params }` 分发。
@@ -143,11 +160,37 @@ B 站接口的公共处理：
 登录：`bili-login-open` 打开独立窗口加载 `passport.bilibili.com/login`，每 1.5 秒轮询 session cookies，
 出现 `SESSDATA` 即视为成功并关闭。
 
+### 音乐平台账号与歌单（`js/platform/accounts.js`）
+
+只读：账号信息、歌单列表、歌单曲目。通过 `platform-request { name, params }` 分发，统一返回
+`{ platform, id, title, artistText, durationSec, albumText, coverNet }` 形状的平台歌曲。
+
+| name | 平台 | 上游 | 说明 |
+|---|---|---|---|
+| `netAccount` | 网易云 | `music.163.com/api/nuser/account/get` | 取 uid、昵称 |
+| `netPlaylists` | 网易云 | `music.163.com/api/user/playlist` | 创建的和收藏的都在返回里；用 `creator.userId` 区分 |
+| `netPlaylistSongs` | 网易云 | `api/v6/playlist/detail` 取完整 trackIds → `api/v3/song/detail` 每批 100 首 | |
+| `qqAccount` | QQ | `music.UserInfo.userInfoServer / GetLoginUserInfo` | |
+| `qqPlaylists` | QQ | `music.musicasset.PlaylistBaseRead / GetPlaylistByUin` | 只有自己创建的（含「我喜欢」） |
+| `qqPlaylistSongs` | QQ | `music.srfDissInfo.aiDissInfo / uniform_get_Dissinfo` | 每页 300 首 |
+
+要点：
+
+- **网易云直连官方旧版 `/api/` 接口**，只需要 `MUSIC_U` Cookie，不需要 weapi 加密。
+  不走公开镜像 `msapi.awup.cn`——那等于把用户的登录凭据发给第三方服务器。
+- **QQ 走 `u.y.qq.com/cgi-bin/musicu.fcg` 明文接口**：请求体是 `{ comm, req_0: { module, method, param } }`，
+  带 Cookie 和 `g_tk`（对登录 key 做 hash33）。模块名、方法名和参数来自 QQ 音乐网页自己的代码
+  （`y.qq.com/ryqq/js/common.chunk.*.js`）——网上流传的旧接口 `fcg_get_profile_homepage.fcg` 已经 404。
+  QQ 音乐网页已不再展示「收藏的歌单」，所以也没有对应接口。
+- QQ 的登录 key 有效期只有几天。Cookie 同时留在 Electron 会话里，每次启动用会话里的现值刷新配置；
+  失效后接口返回非 0 的业务码，界面提示重新登录。
+- 解析对方返回时按多个字段名兼容。字段对不上时把第一条原始数据打到主进程控制台，方便对着真实返回调整。
+
 ## 7. 存储
 
 | 位置 | 内容 | 说明 |
 |---|---|---|
-| `userData/config.json` | SESSDATA、封面源、音质、歌词源 | SESSDATA 用 `safeStorage` 加密（Windows 下是 DPAPI，绑定当前用户） |
+| `userData/config.json` | B 站 SESSDATA / buvid3、网易云 Cookie、QQ 音乐 Cookie + uin、封面源、音质、歌词源 | 登录凭据用 `safeStorage` 加密（Windows 下是 DPAPI，绑定当前用户）；渲染层只能通过白名单字段改配置 |
 | `userData/local-favs.json` | 本地收藏 | 主进程读写，按 bvid 去重 |
 | `localStorage['bm-queue']` | 播放队列与当前下标 | `SongQueue.toJSON()` 的结果，启动时 `fromJSON` 重建 |
 | `localStorage['limus-theme']` | 当前配色 | |
@@ -172,8 +215,9 @@ B 站接口的公共处理：
 | | `dom.js` | `$`、`esc`、`fmtTime`、`toast`、状态栏文字、封面地址 |
 | `ui/` | `text-box.js` / `list.js` | TextBox、List |
 | | `theme.js` / `spectrum.js` / `now-layer.js` / `context-menu.js` / `window-controls.js` | 配色、字符频谱、沉浸层、右键菜单、窗口键 |
-| `views/` | `router.js` / `search.js` / `library.js` / `playlist.js` / `settings.js` | 导航路由与四个视图 |
+| `views/` | `router.js` / `search.js` / `library.js` / `playlists.js` / `playlist.js` / `settings.js` | 导航路由、四个视图、音乐库里的「歌单」页签 |
 | `playback/` | `player.js` / `track.js` / `queue.js` | 音频与控制、单曲播放流程、队列 |
+| `platform/` | `accounts.js` | 网易云 / QQ 音乐的账号与歌单接口（主进程 require，CommonJS） |
 
 依赖方向：`core` 不依赖任何渲染层模块；`ui`、`views`、`playback`、`keyboard` 之间有双向引用
 （函数体内互调，ES 模块允许循环 import），但**模块顶层的代码只允许碰自己的声明、`core` 的导出和 DOM**。

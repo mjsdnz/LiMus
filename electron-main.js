@@ -17,8 +17,14 @@ let mainWindow = null;
 const { safeStorage } = require('electron');
 
 const configPath = () => path.join(app.getPath('userData'), 'config.json');
-const DEFAULT_CONFIG = { sessdata: '', buvid3: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto' };
+const DEFAULT_CONFIG = {
+  sessdata: '', buvid3: '', coverSource: 'auto', audioQuality: 'max', lyricSource: 'auto',
+  // 网易云 / QQ 音乐的登录 Cookie（音乐平台账号，用于读歌单）
+  neteaseCookie: '', qqCookie: '', qqUin: '',
+};
 const ENC_PREFIX = 'enc:';
+/** 落盘时要加密的字段（登录凭据）。qqUin 只是账号数字 id，不算秘密 */
+const SECRET_KEYS = ['sessdata', 'buvid3', 'neteaseCookie', 'qqCookie'];
 
 /** 明文 → DPAPI 密文（不可用或空值时原样返回） */
 function encSecret(s) {
@@ -47,9 +53,9 @@ function loadConfig() {
   let raw = { ...DEFAULT_CONFIG };
   try { raw = { ...raw, ...JSON.parse(fs.readFileSync(configPath(), 'utf-8')) }; } catch { /* 首次运行 */ }
   // 旧版明文配置：读入后立刻加密重写（迁移）
-  const hadPlain = (raw.sessdata && !String(raw.sessdata).startsWith(ENC_PREFIX))
-    || (raw.buvid3 && !String(raw.buvid3).startsWith(ENC_PREFIX));
-  const cfg = { ...raw, sessdata: decSecret(raw.sessdata), buvid3: decSecret(raw.buvid3) };
+  const hadPlain = SECRET_KEYS.some((k) => raw[k] && !String(raw[k]).startsWith(ENC_PREFIX));
+  const cfg = { ...raw };
+  for (const k of SECRET_KEYS) cfg[k] = decSecret(raw[k]);
   if (hadPlain) { setTimeout(() => saveConfig(cfg), 0); }
   return cfg;
 }
@@ -58,7 +64,8 @@ function loadConfig() {
 function saveConfig(cfg) {
   try {
     fs.mkdirSync(path.dirname(configPath()), { recursive: true });
-    const onDisk = { ...cfg, sessdata: encSecret(cfg.sessdata), buvid3: encSecret(cfg.buvid3) };
+    const onDisk = { ...cfg };
+    for (const k of SECRET_KEYS) onDisk[k] = encSecret(cfg[k]);
     fs.writeFileSync(configPath(), JSON.stringify(onDisk, null, 2), 'utf-8');
   } catch (e) {
     console.error('[main] 保存配置失败:', e);
@@ -136,6 +143,14 @@ try {
   console.warn('[main] api.js 未就绪:', e.message);
 }
 
+// 音乐平台账号（网易云 / QQ 音乐）：账号信息、歌单列表、歌单曲目
+let platform = null;
+try {
+  platform = require('./js/platform/accounts.js');
+} catch (e) {
+  console.warn('[main] platform/accounts.js 未就绪:', e.message);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1060,
@@ -181,11 +196,15 @@ app.whenReady().then(() => {
   loadLocalFavs();
   // 把已加载配置交给 api 层（Cookie 等），失败不影响启动
   try { bili && bili.initConfig && bili.initConfig(config); } catch (e) { console.warn('[main] initConfig 失败:', e.message); }
+  try { platform && platform.initConfig && platform.initConfig(config); } catch (e) { console.warn('[main] platform.initConfig 失败:', e.message); }
 
   // 启动时自动识别：会话里已有 B 站 Cookie（上次登录过）而配置里没有 → 直接采用
   if (!config.sessdata) {
     readBiliCookies().then((c) => { if (c.sessdata) adoptCookies(true).catch(() => {}); }).catch(() => {});
   }
+  // 网易云 / QQ 音乐：登录窗口共用会话，Cookie 留在会话里；每次启动用会话里的现值刷新配置
+  //（QQ 音乐的登录 key 有效期短，网页在窗口里刷新过的话，这里能拿到新的）
+  for (const p of Object.keys(PROVIDERS)) adoptProvider(p).catch(() => {});
 
   // 关键：B 站 CDN（bilivideo/hdslb/akamaized/upos）校验 Referer，
   // <audio> 直连时 Referer 是 file:// 会被 403 → 表现为媒体解码错误。
@@ -223,18 +242,23 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(
 // ---------------------------------------------------------------------------
 /** 交给渲染层的配置：敏感字段剥离，只暴露"是否已登录" */
 function publicConfig() {
-  const { sessdata, buvid3, ...rest } = config || {};
-  void buvid3;
-  return { ...rest, hasSession: !!sessdata };
+  const { sessdata, buvid3, neteaseCookie, qqCookie, qqUin, ...rest } = config || {};
+  void buvid3; void qqUin;
+  return { ...rest, hasSession: !!sessdata, hasNetease: !!neteaseCookie, hasQq: !!qqCookie };
 }
 
 ipcMain.handle('get-config', () => publicConfig());
 
+/** 渲染层允许改的配置项。登录凭据只走各自的登录 / 退出流程，不能从设置表单整体覆盖 */
+const SETTABLE_KEYS = ['coverSource', 'audioQuality', 'lyricSource', 'sessdata'];
+
 ipcMain.handle('set-config', (_e, patch) => {
-  config = { ...config, ...patch };
+  const safe = {};
+  for (const k of SETTABLE_KEYS) if (patch && patch[k] !== undefined) safe[k] = patch[k];
+  config = { ...config, ...safe };
   saveConfig(config);
   // 同步给 api 层（Cookie/音质变化）
-  try { bili && bili.setConfig && bili.setConfig(patch); } catch (e) { console.warn('[main] api.setConfig 失败:', e.message); }
+  try { bili && bili.setConfig && bili.setConfig(safe); } catch (e) { console.warn('[main] api.setConfig 失败:', e.message); }
   return publicConfig();
 });
 
@@ -312,12 +336,10 @@ function openLoginWindow() {
     title: '登录 B 站 — LiMus',
     backgroundColor: '#0A0B10',
     autoHideMenuBar: true,
-    webPreferences: {
-      preload: path.join(__dirname, 'electron-preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
+    // 不挂 preload：登录页是第三方页面，不该拿到我们的 IPC 桥。登录态靠轮询会话 Cookie 识别
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  try { loginWin.webContents.setUserAgent(LOGIN_UA); } catch { /* 忽略 */ }
   loginWin.loadURL('https://passport.bilibili.com/login').catch((e) => console.warn('[login] 加载失败:', e.message));
   loginWin.webContents.on('did-fail-load', (_e, code, desc) => console.warn('[login] did-fail-load', code, desc));
 
@@ -391,6 +413,171 @@ ipcMain.handle('bili-login-status', async () => {
     return info && info.loggedIn ? info : { loggedIn: false, expired: true };
   } catch {
     return { loggedIn: true };
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 音乐平台登录（网易云 / QQ 音乐）：与 B 站同一套做法
+//   独立登录窗口加载官方页面 → 用户在网页里扫码 / 登录 → 轮询会话 Cookie → 出现登录 Cookie 即成功
+//   Cookie 加密存进配置，同时留在会话里；每次启动用会话里的现值刷新配置
+//   （QQ 音乐的登录 key 有效期只有几天，网页在窗口里刷新过的话，下次启动能拿到新的）
+// ---------------------------------------------------------------------------
+const LOGIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+const QQ_KEY_RE = /(?:^|;\s*)(qqmusic_key|qm_keyst|wxrefreshkey|psrf_musickey)=\S+/;
+
+/** 访问某个 URL 时会话里实际会带上的 Cookie（ name=value; … ） */
+async function cookieString(url) {
+  try {
+    const list = await session.defaultSession.cookies.get({ url });
+    return list.map((c) => `${c.name}=${c.value}`).join('; ');
+  } catch { return ''; }
+}
+
+async function removeCookies(url) {
+  try {
+    const list = await session.defaultSession.cookies.get({ url });
+    for (const c of list) await session.defaultSession.cookies.remove(url, c.name).catch(() => {});
+  } catch { /* 忽略 */ }
+}
+
+/** QQ 音乐账号的数字 uin：微信登录是 wxuin，QQ 登录是 uin（可能带 o 前缀） */
+async function qqUinFromSession() {
+  try {
+    const list = await session.defaultSession.cookies.get({ url: 'https://y.qq.com/' });
+    for (const n of ['wxuin', 'qqmusic_uin', 'uin']) {
+      const d = ((list.find((c) => c.name === n) || {}).value || '').replace(/\D/g, '');
+      if (d) return d;
+    }
+  } catch { /* 忽略 */ }
+  return '';
+}
+
+const PROVIDERS = {
+  netease: {
+    label: '网易云音乐', url: 'https://music.163.com/#/login', site: 'https://music.163.com/', width: 1000, height: 720,
+    async read() { return { cookie: await cookieString(this.site) }; },
+    ok: (c) => /(?:^|;\s*)MUSIC_U=\S+/.test(c.cookie),
+  },
+  qq: {
+    label: 'QQ 音乐', url: 'https://y.qq.com/n/ryqq/profile', site: 'https://y.qq.com/', width: 1100, height: 760,
+    // 个人页没登录时会提示登录；点进去是 QQ / 微信扫码
+    async read() { return { cookie: await cookieString(this.site), uin: await qqUinFromSession() }; },
+    ok: (c) => QQ_KEY_RE.test(c.cookie),
+  },
+};
+
+const providerWins = {};   // provider -> { win, timer }
+
+function closeProviderLogin(p) {
+  const s = providerWins[p];
+  if (!s) return;
+  if (s.timer) clearInterval(s.timer);
+  if (s.win && !s.win.isDestroyed()) s.win.close();
+  delete providerWins[p];
+}
+
+/**
+ * 把会话里的登录 Cookie 写入配置并确认账号。
+ * @returns 已登录返回账号信息；没有 Cookie、或 Cookie 已被接口判定失效，返回 null
+ */
+async function adoptProvider(p, { silent = true } = {}) {
+  const def = PROVIDERS[p];
+  if (!def || !platform) return null;
+  const c = await def.read();
+  if (!def.ok(c)) return null;
+  const patch = p === 'qq'
+    ? { qqCookie: c.cookie, qqUin: c.uin || config.qqUin || '' }
+    : { neteaseCookie: c.cookie };
+  const changed = Object.entries(patch).some(([k, v]) => v && v !== config[k]);
+  if (changed) {
+    config = { ...config, ...patch };
+    saveConfig(config);
+    try { platform.setConfig(patch); } catch (e) { void e; }
+  }
+  let info = { loggedIn: true };
+  try { info = (await platform.handlers[p + 'Account']()) || info; } catch (e) { void e; }
+  if (info && info.loggedIn === false) return null;     // Cookie 在，但接口说已经失效
+  if (!silent && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(p + '-login-state', { provider: p, ...info, silent: false });
+  }
+  return info;
+}
+
+function openProviderLogin(p) {
+  const def = PROVIDERS[p];
+  if (!def) return false;
+  const cur = providerWins[p];
+  if (cur && cur.win && !cur.win.isDestroyed()) { cur.win.focus(); return true; }
+
+  const win = new BrowserWindow({
+    width: def.width, height: def.height,
+    title: `登录${def.label} — LiMus`,
+    autoHideMenuBar: true,
+    // 不挂 preload：登录页是第三方页面，不该拿到我们的 IPC 桥
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  providerWins[p] = { win };
+  try { win.webContents.setUserAgent(LOGIN_UA); } catch { /* 忽略 */ }
+  // 登录流程里的弹窗（二维码、第三方授权）在同一个窗口里打开，不另开无人管理的窗口
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) win.loadURL(url).catch(() => {});
+    return { action: 'deny' };
+  });
+  win.loadURL(def.url).catch((e) => console.warn(`[login:${p}] 加载失败:`, e.message));
+  win.on('closed', () => {
+    const s = providerWins[p];
+    if (s && s.timer) clearInterval(s.timer);
+    delete providerWins[p];
+  });
+
+  // 每 1.5s 检查一次：会话里出现登录 Cookie 且接口确认有效 → 登录成功
+  providerWins[p].timer = setInterval(async () => {
+    if (!win || win.isDestroyed()) { closeProviderLogin(p); return; }
+    const info = await adoptProvider(p, { silent: false });
+    if (info) closeProviderLogin(p);
+  }, 1500);
+  return true;
+}
+
+async function logoutProvider(p) {
+  const def = PROVIDERS[p];
+  if (!def) return false;
+  closeProviderLogin(p);
+  const patch = p === 'qq' ? { qqCookie: '', qqUin: '' } : { neteaseCookie: '' };
+  config = { ...config, ...patch };
+  saveConfig(config);
+  try { platform && platform.setConfig(patch); } catch (e) { void e; }
+  await removeCookies(def.site);     // 清掉会话里的 Cookie，避免下次启动又被自动登录
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(p + '-login-state', { provider: p, loggedIn: false });
+  return true;
+}
+
+ipcMain.handle('platform-login-open', (_e, p) => openProviderLogin(String(p)));
+ipcMain.handle('platform-logout', (_e, p) => logoutProvider(String(p)));
+
+/** 账号状态：有登录 Cookie 且接口确认有效才算登录 */
+ipcMain.handle('platform-login-status', async (_e, p) => {
+  const def = PROVIDERS[p];
+  if (!platform || !def) return { loggedIn: false };
+  try {
+    if (!def.ok(await def.read())) return { loggedIn: false };
+    const info = await platform.handlers[p + 'Account']();
+    return info && info.loggedIn ? info : { loggedIn: false, expired: true };
+  } catch (e) {
+    return { loggedIn: true };
+  }
+});
+
+// 音乐平台请求代理。统一返回 {ok:true, data} | {ok:false, error}
+ipcMain.handle('platform-request', async (_e, { name, params }) => {
+  if (!platform || !platform.handlers || !platform.handlers[name]) {
+    return { ok: false, error: 'platform/accounts.js 未就绪' };
+  }
+  try {
+    const data = await platform.handlers[name](params || {});
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: e && e.message ? e.message : String(e) };
   }
 });
 

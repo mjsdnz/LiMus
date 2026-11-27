@@ -8,6 +8,7 @@ import { startTrack } from '../playback/track.js';
 import { List } from '../ui/list.js';
 import { TextBox } from '../ui/text-box.js';
 import { badgeHtml, makeTrackFromSearch } from './search.js';
+import { renderPlaylistTab } from './playlists.js';
 
 // ---------------------------------------------------------------------------
 // 收藏：本地收藏（本机）与 B 站收藏夹（在线）分立，暂不做同步
@@ -26,6 +27,9 @@ export function favTabsHtml() {
       <button class="fav-tab ${state.favTab === 'bili' ? 'active' : ''}" data-tab="bili">
         <svg class="icon"><use href="#i-list"/></svg><span>B 站收藏夹</span>
       </button>
+      <button class="fav-tab ${state.favTab === 'pl' ? 'active' : ''}" data-tab="pl" title="网易云音乐 / QQ 音乐账号里的歌单">
+        <svg class="icon"><use href="#i-disc"/></svg><span>歌单</span>
+      </button>
     </div>`;
 }
 
@@ -40,6 +44,7 @@ export async function loadFavsView() {
   const wrap = $('view-favs');
   state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
   if (state.favTab === 'local') return renderLocalFavs();
+  if (state.favTab === 'pl') return renderPlaylistTab();
   return renderBiliFavs();
 }
 

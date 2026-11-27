@@ -7,13 +7,14 @@ import './ui/window-controls.js';   // 只有副作用的模块（事件绑定�
 import { $ } from './core/dom.js';
 import { api, config, setConfig, state } from './core/store.js';
 import { applyTheme, bindPaletteButton } from './ui/theme.js';
-import { fillSettings, refreshLoginState, renderAccount } from './views/settings.js';
+import { fillSettings, refreshLoginState, refreshPlatformAccounts, renderAccount } from './views/settings.js';
 import { initNowTextBoxes, refreshSourceBtn } from './playback/track.js';
 import { openSourcePicker, restoreQueue, updateQueueLine } from './playback/queue.js';
+import { openPlatformPlaylist, renderPlaylistTab, setPlaylistLoader } from './views/playlists.js';
 import { paintFocus } from './keyboard.js';
 import { source } from './playback/player.js';
 import { startSpec } from './ui/spectrum.js';
-import { switchView } from './views/router.js';
+import { goView, switchView } from './views/router.js';
 
 // 启动即应用
 applyTheme(localStorage.getItem('limus-theme') || 'default');
@@ -25,6 +26,7 @@ document.querySelectorAll('#search-mode button').forEach((x) =>
 fillSettings();
 renderAccount({ loggedIn: !!config.hasSession });
 refreshLoginState();
+refreshPlatformAccounts();
 state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
 restoreQueue();
 initNowTextBoxes();
@@ -47,5 +49,11 @@ if (localStorage.getItem('limus-debug') === '1') {
     pickSource: (i = state.index) => openSourcePicker(state.queue[i]),
     srcBtnInfo: () => { const b = $('src-btn'); return { text: b?.textContent, hasHandler: typeof b?.onclick }; },
     lyricHead: () => (state.lyricEngine && state.lyricEngine.lyrics ? state.lyricEngine.lyrics.slice(0, 3) : []),
+    // 歌单页签（音乐库 → 歌单）。loader 可以替换：不登录也能用公开账号的歌单走通整条流程（自动化测试用）
+    playlists: {
+      render: () => { goView('favs'); state.favTab = 'pl'; return renderPlaylistTab(); },
+      open: (pl) => openPlatformPlaylist(pl),
+      setLoader: (fn) => setPlaylistLoader(fn),
+    },
   };
 }

@@ -2,7 +2,7 @@
  * playback/queue.js — 播放队列：持久化、去重、底部「队列」面板、右侧抽屉、变更音源。
  */
 import { rankMusicResults } from '../bilibili/relevance.js';
-import { $, fmtTime, toast } from '../core/dom.js';
+import { $, fmtTime, normPic, toast } from '../core/dom.js';
 import { api, state } from '../core/store.js';
 import { focusPane, paintFocus, resetListCursor } from '../keyboard.js';
 import { Song, SongQueue } from '../model/song.js';
@@ -320,4 +320,74 @@ export function removeFromQueue(i) {
   }
   updatePlaylistView();
   saveQueue();
+}
+
+// ---------------------------------------------------------------------------
+// 平台歌单（网易云音乐 / QQ 音乐）里的歌
+//   这些歌只有平台身份，没有 B 站视频。入队是一瞬间的事；音源等到真正播放时再找（track.js 的 ensureSource）。
+//   key 用平台身份，所以和从平台搜索来的同一首歌在队列里是同一条。
+// ---------------------------------------------------------------------------
+
+/** 平台歌曲 → 队列条目（Song，暂无音源） */
+export function songFromPlatform(p) {
+  const netId = p.platform === 'netease' ? String(p.id) : null;
+  const qqMid = p.platform === 'qq' ? String(p.id) : null;
+  const base = {
+    title: p.title || '', name: p.title || '',
+    artistText: p.artistText || '', artist: p.artistText || '',
+    duration: p.durationSec || 0, durationSec: p.durationSec || 0,
+    coverNet: normPic(p.coverNet || ''),
+    album: p.albumText || '', albumText: p.albumText || '',
+    netSongId: netId, qqSongMid: qqMid, songSource: p.platform,
+    canonical: true,          // 元数据以平台为准，播放时不必再做标题匹配
+    matched: true, confidence: 'high',
+  };
+  const song = new Song(base);
+  // 构造函数把 base 自己当成了第一个音源，但它不是视频：清掉，留给真正的 B 站音源
+  song.sources = [];
+  song.activeSource = 0;
+  return song;
+}
+
+/** 队列里是否已有这首歌（按平台身份 key 比较） */
+function indexOfSong(song) {
+  return state.queue.findIndex((t) => (t.key || Song.keyOf(t)) === song.key);
+}
+
+/** 插到当前曲之后的位置；没有在播的歌就放队尾 */
+function insertPos() {
+  return state.index < 0 ? state.queue.length : state.index + 1;
+}
+
+/**
+ * 把一批平台歌曲加进队列（保持顺序，插在当前曲之后；队列里已有的跳过）。
+ * @returns {{added:number, skipped:number}}
+ */
+export function addSongsToQueue(platformSongs) {
+  let at = insertPos();
+  let added = 0;
+  let skipped = 0;
+  for (const p of platformSongs || []) {
+    if (!p || !p.id) continue;
+    const song = songFromPlatform(p);
+    if (indexOfSong(song) >= 0) { skipped++; continue; }
+    state.queue.splice(at, 0, song);
+    at++;
+    added++;
+  }
+  if (added) { updatePlaylistView(); saveQueue(); }
+  return { added, skipped };
+}
+
+/** 立即播放一首平台歌曲：不在队列里就插到当前曲之后 */
+export function playPlatformSong(p) {
+  if (!p || !p.id) return;
+  const song = songFromPlatform(p);
+  let i = indexOfSong(song);
+  if (i < 0) {
+    i = insertPos();
+    state.queue.splice(i, 0, song);
+  }
+  state.index = i;
+  startTrack(state.queue[i]);
 }

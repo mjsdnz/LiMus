@@ -1,11 +1,15 @@
 /**
  * LiMus — preload
- * contextBridge 暴露 biliAPI（渲染层唯一通道）；同一文件也作为迷你浏览器的 guest preload，
+ * contextBridge 暴露 biliAPI（渲染层唯一通道）。
+ * 只挂在主窗口上；登录窗口（B 站 / 网易云 / QQ 音乐）不挂 preload——第三方页面不该拿到这个桥。
  */
 const { contextBridge, ipcRenderer } = require('electron');
 
 // 统一的 bili-request 代理调用：{ok, data|error}
 const callBili = (name, params = {}) => ipcRenderer.invoke('bili-request', { name, params });
+// 音乐平台账号相关：{ok, data|error}
+const callPlatform = (name, params) => ipcRenderer.invoke('platform-request', { name, params });
+const PROVIDER_API = { netease: 'net', qq: 'qq' };   // 内部接口名前缀
 
 contextBridge.exposeInMainWorld('biliAPI', {
   // B站 API（主进程 js/bilibili/api.js 分发）
@@ -48,6 +52,18 @@ contextBridge.exposeInMainWorld('biliAPI', {
   loginStatus: () => ipcRenderer.invoke('bili-login-status'),
   onLoginState: (cb) => ipcRenderer.on('bili-login-state', (_e, s) => cb(s)),
 
+  // 音乐平台账号（网易云 / QQ 音乐）：provider = 'netease' | 'qq'
+  // 登录态、歌单列表、歌单曲目。只读，不会改动对方账号里的任何东西
+  platform: {
+    login: (provider) => ipcRenderer.invoke('platform-login-open', provider),
+    logout: (provider) => ipcRenderer.invoke('platform-logout', provider),
+    status: (provider) => ipcRenderer.invoke('platform-login-status', provider),
+    onLoginState: (provider, cb) => ipcRenderer.on(`${provider}-login-state`, (_e, s) => cb(s)),
+    // playlists 的 params 只给自动化测试用（读公开账号的歌单，不需要登录）；正常调用不传
+    playlists: (provider, params) => callPlatform(`${PROVIDER_API[provider]}Playlists`, params),
+    songs: (provider, id) => callPlatform(`${PROVIDER_API[provider]}PlaylistSongs`, { id }),
+  },
+
   // 迷你浏览器
   // 无边框窗口控制
   appWindow: {
@@ -64,8 +80,4 @@ contextBridge.exposeInMainWorld('biliAPI', {
   // 系统交互（右键菜单用）
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
-  // 迷你浏览器点「收听」送来的 bvid
 });
-
-// 迷你浏览器 guest 页用：注入按钮点击后回传 bvid（在普通网页里只有这个桥可用）
-// 内置浏览器已移除，biliGuest 桥不再需要

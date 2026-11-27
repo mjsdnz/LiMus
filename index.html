@@ -111,6 +111,41 @@
                           </div>
           </div>
 
+          <!-- 音乐平台账号：登录后可在「音乐库 → 歌单」浏览自己的歌单 -->
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">网易云音乐</span>
+              <span class="badge badge-dim" id="acc-netease-badge">未登录</span>
+            </div>
+            <div class="account-row">
+              <div class="account-main">
+                <div id="acc-netease-name">未登录</div>
+                <div class="field-hint">登录后可在「音乐库 → 歌单」浏览自己的歌单（创建的和收藏的），逐首播放或整张加入队列</div>
+              </div>
+              <div class="account-actions">
+                <button class="btn btn-primary acc-login" data-provider="netease">登录</button>
+                <button class="btn btn-ghost hidden acc-logout" data-provider="netease">退出</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">QQ 音乐</span>
+              <span class="badge badge-dim" id="acc-qq-badge">未登录</span>
+            </div>
+            <div class="account-row">
+              <div class="account-main">
+                <div id="acc-qq-name">未登录</div>
+                <div class="field-hint">可浏览自己创建的歌单（含「我喜欢」）。QQ 音乐网页已不再提供「收藏的歌单」，这里也读不到；登录凭据只有几天有效，过期后重新登录即可</div>
+              </div>
+              <div class="account-actions">
+                <button class="btn btn-primary acc-login" data-provider="qq">登录</button>
+                <button class="btn btn-ghost hidden acc-logout" data-provider="qq">退出</button>
+              </div>
+            </div>
+          </div>
+
           <div class="card">
             <div class="card-head"><span class="card-title">外观</span></div>
             <div class="field">

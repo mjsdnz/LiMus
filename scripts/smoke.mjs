@@ -166,7 +166,36 @@ await send('Page.reload');
 await sleep(3500);
 const dbg = await ev(`({ ok: !!window.__limus, queue: window.__limus?.state?.queue?.length, pick: typeof window.__limus?.pickSource, src: typeof window.__limus?.source?.play })`);
 step('调试钩子（重载后）', dbg.ok && dbg.queue >= 1 && dbg.pick === 'function' && dbg.src === 'function', JSON.stringify(dbg));
-await ev(`localStorage.removeItem('limus-debug')`);   // 下次启动不再开启
+
+// ---- 音乐平台歌单（音乐库 → 歌单）----
+// 登录没法自动化，这里把「取歌单」换成读网易云官方账号的公开歌单，把 列表 → 内容页 → 加入队列 → 自动找音源播放 整条走通。
+// 前后备份并恢复队列，不在测试实例里留东西。
+const qBackup = await ev(`localStorage.getItem('bm-queue')`);
+const qBefore = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
+await ev(`window.__limus.playlists.setLoader((p) => p === 'netease' ? window.biliAPI.platform.playlists('netease', { uid: '1' }).then(r => r.ok ? r.data : Promise.reject(new Error(r.error))) : Promise.resolve([]))`);
+await ev(`window.__limus.playlists.render()`);
+const plRows = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 10`, 30000);
+step('歌单页签 · 列表', plRows && await ev(`document.querySelector('#view-favs .fav-tab[data-tab="pl"]').classList.contains('active')`), plRows ? `${await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`)} 个歌单` : '没渲染出来');
+const small = await ev(`(() => { const it = window.__limus.state.currentList.items.filter(x => x.count > 0).sort((a, b) => a.count - b.count); const p = it[0]; return p ? { id: p.id, name: p.name, provider: p.provider, isOwn: p.isOwn, creator: p.creator, count: p.count } : null; })()`);
+await ev(`window.__limus.playlists.open(${JSON.stringify(small)})`);
+const gotSongs = await until(`document.querySelectorAll('#view-favs .result-list .list-item').length >= 1`, 30000);
+const nSongs = await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`);
+step('歌单内容页', gotSongs && await ev(`['pl-add-all', 'pl-play-all', 'pl-back'].every(id => !!document.getElementById(id))`), gotSongs ? `《${small.name}》 ${nSongs} 首` : '没加载出来');
+await click('#pl-add-all'); await sleep(500);
+const qAfter = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
+step('全部加入队列', qAfter === qBefore + nSongs, `队列 ${qBefore} → ${qAfter}`);
+const plTarget = await ev(`window.__limus.state.currentList.items[0]`);
+await ev(`document.activeElement?.blur?.()`);
+await key('Escape'); await key('Enter');   // 回导航 → 进内容区（光标在第 0 行）
+await key('Enter');                         // 播放第一首：此时才去 B 站找音源
+const autoPlayed = await until(`(() => { const a = document.querySelector('audio'); const s = window.__limus.state.queue[window.__limus.state.index]; return !!a && !a.paused && a.currentTime > 0.5 && !!s.bvid; })()`, 45000);
+const played = await ev(`(() => { const s = window.__limus.state.queue[window.__limus.state.index]; return { title: document.getElementById('track-title').textContent, bvid: s.bvid, sources: s.sources.length }; })()`);
+step('自动找 B 站音源并播放', autoPlayed && played.title === plTarget.title && played.sources >= 1, `《${played.title}》 → ${played.bvid || '（无）'}`);
+// 恢复队列并重载（重载前先停播，避免再触发保存）
+await ev(`document.querySelector('audio').pause(); localStorage.setItem('bm-queue', ${JSON.stringify(qBackup)}); localStorage.removeItem('limus-debug');`);
+await send('Page.reload'); await sleep(3500);
+const qRestored = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
+step('队列已恢复', qRestored === qBefore, `${qBefore} → ${qRestored}`);
 
 console.log(steps.join('\n'));
 console.log(`异常/错误：${errors.length}` + (errors.length ? '\n  ' + errors.join('\n  ') : ''));
