@@ -23,8 +23,8 @@ const DEFAULT_CONFIG = {
   neteaseCookie: '', qqCookie: '', qqUin: '',
 };
 const ENC_PREFIX = 'enc:';
-/** 落盘时要加密的字段（登录凭据）。qqUin 只是账号数字 id，不算秘密 */
-const SECRET_KEYS = ['sessdata', 'buvid3', 'neteaseCookie', 'qqCookie'];
+/** 落盘时要加密的字段：登录凭据，以及账号的数字 id（不是凭据，但属于个人信息） */
+const SECRET_KEYS = ['sessdata', 'buvid3', 'neteaseCookie', 'qqCookie', 'qqUin'];
 
 /** 明文 → DPAPI 密文（不可用或空值时原样返回） */
 function encSecret(s) {
