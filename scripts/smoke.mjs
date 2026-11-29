@@ -56,11 +56,21 @@ const p2 = await pane();
 await key('Enter');
 await until(`document.getElementById('now-layer').classList.contains('open')`, 3000);
 step('沉浸层', await ev(`document.getElementById('now-layer').classList.contains('open')`), `区域 ${p2}`);
-await key('Escape');
 
-// 频谱
-await until(`[...document.querySelectorAll('#spec span')].some(s => s.textContent.trim() !== '')`, 8000);
-step('频谱在动', true, `${await ev(`[...document.querySelectorAll('#spec span')].filter(s => s.textContent.trim() !== '').length`)}/56 列`);
+// 两张频谱都要随播放变化；关闭全屏频谱后保留沉浸层。
+const canvasMoves = async (id) => {
+  const frame = `document.getElementById(${JSON.stringify(id)}).toDataURL()`;
+  const first = await ev(frame);
+  return until(`${frame} !== ${JSON.stringify(first)}`, 8000);
+};
+const compactMoves = playing && await canvasMoves('spec');
+await ev(`document.getElementById('np-viz-menu-btn').click()`);
+await sleep(150);
+const fullMoves = playing && await canvasMoves('viz-chars');
+await key('Escape');
+const vizClosed = await ev(`!document.getElementById('viz-full').classList.contains('open') && document.getElementById('now-layer').classList.contains('open')`);
+step('频谱', compactMoves && fullMoves && vizClosed, `底部动态 ${compactMoves} · 全屏动态 ${fullMoves} · Esc ${vizClosed}`);
+await key('Escape');
 
 // ---- 以下是不在主链路上的路径：模块化之后最容易出现「引用了没导入的名字」，只有真跑到那一行才会炸 ----
 const click = (sel) => ev(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return false; el.click(); return true; })()`);
@@ -107,9 +117,11 @@ step('配色切换', theme1 !== theme0 && (await ev(`document.body.dataset.theme
 // 设置保存：config 整体替换后登录态不能丢
 await click('.rail-btn[data-view="settings"]');
 await sleep(400);
+const sessionBefore = await ev(`window.biliAPI.getConfig().then(config => config.hasSession)`);
 await click('#cfg-save');
 await until(`/已保存/.test(document.getElementById('toast').textContent)`, 5000);
-step('设置保存', /已保存/.test(await toastText()) && (await ev(`(document.getElementById('login-badge-card') || document.getElementById('login-name')).textContent`)) === '已登录', await toastText());
+const sessionAfter = await ev(`window.biliAPI.getConfig().then(config => config.hasSession)`);
+step('设置保存', /已保存/.test(await toastText()) && sessionAfter === sessionBefore, await toastText());
 
 // 变更音源：重新为当前这首歌找 B 站视频并切过去
 await click('.rail-btn[data-view="search"]'); await sleep(300);
@@ -119,17 +131,6 @@ const nSrc = await ev(`document.querySelectorAll('#view-search .list-item').leng
 await ev(`document.querySelector('#view-search .list-item').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }))`);
 const srcPlaying = await until(`(() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`, 20000);
 step('变更音源', pickedSrc && srcList && srcPlaying, `${nSrc} 个备选，双击后继续播放`);
-
-// 抽屉里用键盘选另一首播放
-await ev(`document.activeElement?.blur?.()`);
-await key('Escape'); await key('ArrowRight', true); await key('ArrowRight', true); await key('ArrowDown', true);
-await key('ArrowRight');
-const before = await ev(`document.getElementById('track-title').textContent`);
-await key('ArrowDown');
-const target = await ev(`[...document.querySelectorAll('#qd-list .list-item.is-selected')][0]?.querySelector('.qd-title')?.textContent || ''`);
-await key('Enter');
-const switched = await until(`document.getElementById('track-title').textContent === ${JSON.stringify(target)} && (() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`, 25000);
-step('抽屉键盘选曲播放', switched && target !== before && !(await ev(`document.getElementById('queue-drawer').classList.contains('open')`)), `《${before}》→《${target}》，抽屉自动收起`);
 
 // 窗口：双击顶栏切换最大化，再切回来
 const max0 = await ev(`document.body.classList.contains('is-maximized')`);
@@ -170,8 +171,8 @@ step('调试钩子（重载后）', dbg.ok && dbg.queue >= 1 && dbg.pick === 'fu
 // ---- 音乐平台歌单（音乐库 → 歌单）----
 // 登录没法自动化，这里把「取歌单」换成读网易云官方账号的公开歌单，把 列表 → 内容页 → 加入队列 → 自动找音源播放 整条走通。
 // 前后备份并恢复队列，不在测试实例里留东西。
-const qBackup = await ev(`localStorage.getItem('bm-queue')`);
-const qBefore = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
+const qBackup = await ev(`window.biliAPI.queue.load()`) ?? { queue: [], index: -1 };
+const qBefore = await ev(`window.__limus.state.queue.length`);
 // loader 返回的也是 {ok, data}：和真实登录走同一段拆包逻辑
 await ev(`window.__limus.playlists.setLoader((p) => p === 'netease' ? window.biliAPI.platform.playlists('netease', { uid: '1' }) : Promise.resolve({ ok: true, data: [] }))`);
 await ev(`window.__limus.playlists.render()`);
@@ -184,7 +185,7 @@ const gotSongs = await until(`document.querySelectorAll('#view-favs .result-list
 const nSongs = await ev(`document.querySelectorAll('#view-favs .result-list .list-item').length`);
 step('歌单内容页', gotSongs && await ev(`['pl-add-all', 'pl-play-all', 'pl-back'].every(id => !!document.getElementById(id))`), gotSongs ? `《${small.name}》 ${nSongs} 首` : '没加载出来');
 await click('#pl-add-all'); await sleep(500);
-const qAfter = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
+const qAfter = await ev(`window.__limus.state.queue.length`);
 step('全部加入队列', qAfter === qBefore + nSongs, `队列 ${qBefore} → ${qAfter}`);
 const plTarget = await ev(`window.__limus.state.currentList.items[0]`);
 await ev(`document.activeElement?.blur?.()`);
@@ -207,6 +208,17 @@ await until(`document.querySelectorAll('#view-favs .result-list .list-item').len
 const backTo = await ev(`({ tab: document.querySelector('#view-favs .fav-tab.active')?.dataset.tab, title: document.querySelector('#view-favs .crumb-title')?.textContent, rows: document.querySelectorAll('#view-favs .result-list .list-item').length })`);
 step('变更音源 → 返回歌单', backLabel === '歌单' && backTo.tab === 'pl' && backTo.title === small.name && backTo.rows === nSongs, `「${backLabel}」→《${backTo.title}》${backTo.rows} 行`);
 
+// 歌单首曲已经播放，前一首是先前播放过的《晴天》，此时空白测试配置里也有两首可选。
+await ev(`document.activeElement?.blur?.()`);
+await key('Escape'); await key('ArrowRight', true); await key('ArrowRight', true); await key('ArrowDown', true);
+await key('ArrowRight');
+const before = await ev(`document.getElementById('track-title').textContent`);
+await key('ArrowUp');
+const target = await ev(`document.querySelector('#qd-list .list-item.is-selected .qd-title')?.textContent || ''`);
+await key('Enter');
+const switched = await until(`document.getElementById('track-title').textContent === ${JSON.stringify(target)} && (() => { const a = document.querySelector('audio'); return !!a && !a.paused && a.currentTime > 0.2; })()`, 25000);
+step('抽屉键盘选曲播放', switched && target !== before && !(await ev(`document.getElementById('queue-drawer').classList.contains('open')`)), `《${before}》→《${target}》，抽屉自动收起`);
+
 // 真实登录路径：开发机上登录过网易云 / QQ 音乐才有。清掉测试入口，让歌单列表走主进程的真实返回。
 //（「主进程返回带一层 {ok, data}」那个 bug 就是因为只有这条路没被自动化走到才漏掉的）
 const loggedProviders = await ev(`['netease','qq'].filter(p => (p === 'netease' ? window.__limus.getConfig().hasNetease : window.__limus.getConfig().hasQq))`);
@@ -221,10 +233,15 @@ if (loggedProviders.length) {
   step('真实登录的歌单列表', true, '未登录任何平台，跳过');
 }
 // 恢复队列并重载（重载前先停播，避免再触发保存）
-await ev(`document.querySelector('audio').pause(); localStorage.setItem('bm-queue', ${JSON.stringify(qBackup)}); localStorage.removeItem('limus-debug');`);
+await ev(`(async () => {
+  document.querySelector('audio').pause();
+  window.__limus.state.matchToken++;
+  await window.biliAPI.queue.save(${JSON.stringify(qBackup)});
+  localStorage.removeItem('limus-debug');
+})()`);
 await send('Page.reload'); await sleep(3500);
-const qRestored = await ev(`document.querySelectorAll('#queue-line .ql-row').length`);
-step('队列已恢复', qRestored === qBefore, `${qBefore} → ${qRestored}`);
+const qRestored = await ev(`document.querySelector('#queue-line .ql-stat').textContent`);
+step('队列已恢复', qBefore ? qRestored.startsWith(qBefore + ' 首') : qRestored === '', `${qBefore} 首 → ${qRestored || '空队列'}`);
 
 console.log(steps.join('\n'));
 console.log(`异常/错误：${errors.length}` + (errors.length ? '\n  ' + errors.join('\n  ') : ''));

@@ -28,7 +28,7 @@ renderAccount({ loggedIn: !!config.hasSession });
 refreshLoginState();
 refreshPlatformAccounts();
 state.localFavs = (await api.localFavs.list().catch(() => [])) || [];
-restoreQueue();
+await restoreQueue();
 initNowTextBoxes();
 refreshSourceBtn(state.queue[state.index] || null);
 api.appWindow?.isMaximized?.().then((m) => document.body.classList.toggle('is-maximized', !!m)).catch(() => {});
@@ -37,7 +37,14 @@ paintFocus();
 startSpec();
 updateQueueLine();
 bindPaletteButton();
-$('view-search').innerHTML = '<div class="empty-tip">输入关键词开始搜索</div>';
+$('view-search').innerHTML = `
+  <div class="search-start">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <h1>搜索音乐</h1>
+    <p>输入歌名、歌手，或粘贴 B 站链接。</p>
+    <button type="button" id="search-start-button">开始搜索 <kbd>/</kbd></button>
+  </div>`;
+$('search-start-button').addEventListener('click', () => $('search-input').focus());
 
 // 调试钩子（仅 localStorage 显式开启）：localStorage.setItem('limus-debug','1') 后刷新
 if (localStorage.getItem('limus-debug') === '1') {

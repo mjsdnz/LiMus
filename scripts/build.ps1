@@ -53,25 +53,21 @@ Write-Host "== 构建 v$ver =="
 Push-Location $repo
 try {
   if (-not $SkipZip) {
-    & npx electron-builder --win
+    & npx electron-builder --win --publish never
   } else {
-    & npx electron-builder --win msi
+    & npx electron-builder --win msi --publish never
   }
+  if ($LASTEXITCODE -ne 0) { throw "electron-builder 退出码：$LASTEXITCODE" }
 } finally { Pop-Location }
 
 # --- 产物校验 ---
 $msi = Join-Path $repo "dist\LiMus-$ver.msi"
-if (-not (Test-Path $msi)) {
-  # electron-builder 的 MSI 文件名可能带空格/版本格式不同，宽松查找
-  $msi = Get-ChildItem (Join-Path $repo 'dist') -Filter *.msi | Select-Object -First 1 -ExpandProperty FullName
-}
-if (-not $msi) { throw '未找到 MSI 产物' }
+if (-not (Test-Path -LiteralPath $msi)) { $msi = Join-Path $repo "dist\LiMus $ver.msi" }
+if (-not (Test-Path -LiteralPath $msi)) { throw "未找到 v$ver 的 MSI 产物" }
 Write-Host ("== 产物: {0} ({1:N1} MB) ==" -f $msi, ((Get-Item $msi).Length / 1MB))
 
 # checksums
 $dist = Join-Path $repo 'dist'
-Get-ChildItem $dist -Include *.msi, *.zip -Recurse | ForEach-Object {
-  $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-  Add-Content (Join-Path $dist 'checksums.sha256') "$h  $($_.Name)"
-}
+$hash = (Get-FileHash -LiteralPath $msi -Algorithm SHA256).Hash.ToLowerInvariant()
+Set-Content -LiteralPath (Join-Path $dist 'checksums.sha256') "$hash  $(Split-Path -Leaf $msi)" -Encoding ascii
 Write-Host '== checksums.sha256 已更新 =='

@@ -92,8 +92,8 @@ export class BiliSource {
       this._ctx = new Ctx();
       this._srcNode = this._ctx.createMediaElementSource(this.audio);
       this._analyser = this._ctx.createAnalyser();
-      this._analyser.fftSize = 1024;
-      this._analyser.smoothingTimeConstant = 0.8;
+      this._analyser.fftSize = 4096;
+      this._analyser.smoothingTimeConstant = 0.3;
       this._srcNode.connect(this._analyser);
       this._analyser.connect(this._ctx.destination);
     }

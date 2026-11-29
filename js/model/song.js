@@ -172,19 +172,21 @@ export class SongQueue {
     const q = new SongQueue();
     if (!Array.isArray(arr)) return q;
     for (const raw of arr) {
-      const song = new Song(raw.sources?.[0] || raw);
+      const { sources, activeSource, ...meta } = raw;
+      const song = new Song(sources?.[0] || meta);
       // key 必须沿用存下来的：Song 构造时是从音源算 key 的，而音源上没有平台 id，
       // 会把已经匹配好的 "qq:…" / "netease:…" 退回 "raw:…"，之后同一首歌就对不上、重复入队
       if (raw.key) song.key = raw.key;
-      if (raw.sources?.length) {
-        song.sources = raw.sources.slice();
-        song.activeSource = Math.min(raw.activeSource || 0, song.sources.length - 1);
+      if (Array.isArray(sources)) {
+        song.sources = sources.slice();
+        song.activeSource = Math.max(0, Math.min(Number.isInteger(activeSource) ? activeSource : 0, sources.length - 1));
         song._sync();
         // _sync 会把「当前音源」的字段平铺到歌上。顶层存的是这首歌的平台信息，以它为准回填：
         // 音源对象上可能带着别的标题（早期版本把搜索结果的原始视频直接当成了音源，标题是 B 站视频名），
         // 不回填的话每次启动都会被重新盖掉
-        for (const k of ['title', 'artistText', 'coverNet', 'album', 'canonical', 'matched', 'confidence']) {
-          if (raw[k] != null) song[k] = raw[k];
+        for (const k of ['title', 'artistText', 'coverNet', 'album', 'albumText', 'duration', 'durationSec',
+          'netSongId', 'qqSongMid', 'songSource', 'canonical', 'matched', 'confidence']) {
+          if (meta[k] !== undefined) song[k] = meta[k];
         }
       }
       q.items.push(song);

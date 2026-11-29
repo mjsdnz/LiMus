@@ -7,7 +7,7 @@ import { state } from '../core/store.js';
 import { showContextMenu } from '../ui/context-menu.js';
 import { openNow } from '../ui/now-layer.js';
 import { toggleLocalFav } from '../views/library.js';
-import { openSourcePicker, saveQueue } from './queue.js';
+import { openSourcePicker } from './queue.js';
 import { startTrack } from './track.js';
 
 // ---------------------------------------------------------------------------
@@ -138,6 +138,5 @@ export async function playIndex(i) {
   const track = state.queue[i];
   if (!track) return;
   state.index = i;
-  saveQueue();
   await startTrack(track);
 }

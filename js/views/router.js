@@ -16,8 +16,11 @@ export function switchView(name) {
   document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
   $(`view-${name}`).classList.add('active');
   document.querySelectorAll('.rail-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.view === name);
-    if (b.dataset.view === name) ui.navIdx = NAV_VIEWS.indexOf(name);
+    const active = b.dataset.view === name;
+    b.classList.toggle('active', active);
+    if (active) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+    if (active) ui.navIdx = NAV_VIEWS.indexOf(name);
   });
   // 鼠标切换视图后同步键盘光标位置
   paintFocus();

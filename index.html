@@ -5,7 +5,6 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src https: data:; media-src https: blob:; style-src 'self' 'unsafe-inline'" />
   <title>LiMus</title>
   <link rel="stylesheet" href="css/app.css" />
-  <!-- Milkdrop 可视化（MIT，WebGL） -->
 </head>
 <body>
   <!-- ===== 图标集：统一 1.75 线性描边 ===== -->
@@ -69,12 +68,12 @@
         <nav id="rail">
           <div class="title">导航</div>
           <div class="rail-group">
-            <button class="rail-btn active" data-view="search"><span class="n">01</span><span class="label">搜索</span></button>
-            <button class="rail-btn" data-view="favs"><span class="n">02</span><span class="label">音乐库</span></button>
-            <button class="rail-btn" data-view="playlist"><span class="n">03</span><span class="label">队列</span></button>
-            <button class="rail-btn" data-view="settings"><span class="n">04</span><span class="label">设置</span></button>
+            <button class="rail-btn active" data-view="search" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><span class="label">搜索</span></button>
+            <button class="rail-btn" data-view="favs"><svg class="icon" aria-hidden="true"><use href="#i-library"/></svg><span class="label">音乐库</span></button>
+            <button class="rail-btn" data-view="playlist"><svg class="icon" aria-hidden="true"><use href="#i-queue"/></svg><span class="label">队列</span></button>
+            <button class="rail-btn" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="label">设置</span></button>
           </div>
-</nav>
+        </nav>
 
         <!-- 中：内容 -->
         <main id="content">
@@ -84,11 +83,6 @@
             <section id="view-favs" class="view"></section>
             <section id="view-playlist" class="view"></section>
             <section id="view-settings" class="view">
-          <div class="page-head">
-            <h1>设置</h1>
-            
-          </div>
-
           <div class="card">
             <div class="card-head">
               <span class="card-title">B 站账号</span>
@@ -204,14 +198,17 @@
         <aside id="now-pane">
           <div class="title">正在播放</div>
           <div class="pane-body now">
-            <div id="dock-track" title="打开播放视图">
+            <button id="dock-track" type="button" title="打开沉浸播放" aria-label="打开沉浸播放">
               <img id="cover-thumb" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Crect width='96' height='96' fill='%2311151E'/%3E%3Cpath d='M30 60V38M40 60V30M50 60V44M60 60V34' stroke='%233A4353' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E" />
+              <svg class="icon dock-expand-icon" aria-hidden="true"><use href="#i-expand"/></svg>
+            </button>
+            <div class="dock-details">
+              <div class="meta">
+                <div id="track-title">—</div>
+                <div id="track-artist">—</div>
+              </div>
+              <button id="src-btn" class="src-btn" title="为这首歌换一个 B 站视频作为音源">音源</button>
             </div>
-            <div class="meta">
-              <div id="track-title">—</div>
-              <div id="track-artist">—</div>
-            </div>
-            <button id="src-btn" class="src-btn" title="为这首歌换一个 B 站视频作为音源">音源</button>
             <div id="dock-progress">
               <span id="time-cur">0:00</span>
               <input id="progress" type="range" min="0" max="1000" value="0" step="1" aria-label="播放进度" />
@@ -237,7 +234,7 @@
       <div class="bottom-tiles">
         <section class="pane" id="spec-pane">
           <div class="title">频谱</div>
-          <div class="pane-body"><div class="spec" id="spec"></div></div>
+          <div class="pane-body"><canvas class="spec" id="spec" aria-hidden="true"></canvas></div>
         </section>
         <section class="pane" id="queue-pane">
           <div class="title">队列</div>
@@ -266,18 +263,15 @@
     <div class="np-glow" id="np-glow" aria-hidden="true"></div>
 
     <header class="np-bar">
-      <!-- 常驻拖动带：不显示任何东西，只负责拖动与双击最大化。
-           不能用"状态切换 app-region"（Windows 下不可靠），所以独立于顶栏常驻 -->
-      <div class="np-drag-strip" aria-hidden="true"></div>
-
-      <!-- 顶部操作区：常驻（TUI 里状态与操作用户应一眼可见） -->
       <div id="np-topbar" class="np-topbar">
-        <span class="np-label">NOW PLAYING</span>
-        <button id="np-close" class="btn btn-ghost"><svg class="icon"><use href="#i-chevron"/></svg><span>收起</span></button>
+        <div class="np-top-left">
+          <button id="np-close" class="btn btn-ghost" type="button" title="返回主界面（Esc）"><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg><span>返回</span></button>
+          <span class="np-label">沉浸播放</span>
+        </div>
 
         <div class="np-top-right">
           <div class="np-bar-actions">
-            <button id="np-viz-menu-btn" class="btn btn-ghost" title="全屏可视化（字符频谱）"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span></button>
+            <button id="np-viz-menu-btn" class="btn btn-ghost" title="全屏频谱和波形"><svg class="icon"><use href="#i-viz"/></svg><span>可视化</span></button>
             <button id="np-fav" class="btn btn-ghost"><svg class="icon"><use href="#i-heart"/></svg><span>收藏</span></button>
             <button id="np-open-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-external"/></svg><span>在 B 站打开</span></button>
             <button id="np-copy-bili" class="btn btn-ghost"><svg class="icon"><use href="#i-link"/></svg><span>复制链接</span></button>
@@ -309,7 +303,7 @@
       </div>
     </div>
 
-    <!-- 底部控制栏：默认隐藏，鼠标移到窗口底部才浮现 -->
+    <!-- 底部播放控制栏 -->
     <div id="np-bottombar" class="np-bottombar">
       <div class="npb-progress">
         <span id="npb-cur">0:00</span>
@@ -335,14 +329,16 @@
   </aside>
 
   <!-- 全屏可视化（从沉浸层开关唤出） -->
-  <div id="viz-full" class="viz-full" aria-hidden="true">
-    <div class="viz-chars" id="viz-chars"></div>
-
-    <!-- 调试台：算法 / 动态 / 图形 / 参数 四列 -->
-
-    <button id="viz-close" class="viz-close" title="关闭可视化（Esc）">
-      <svg class="icon"><use href="#i-collapse"/></svg>
-    </button>
+  <div id="viz-full" class="viz-full" role="region" aria-labelledby="viz-title" aria-hidden="true">
+    <header class="viz-header">
+      <h2 id="viz-title">频谱</h2>
+      <span id="viz-track"></span>
+      <button id="viz-close" class="viz-close" title="关闭可视化（Esc）" aria-label="关闭可视化">
+        <svg class="icon" aria-hidden="true"><use href="#i-collapse"/></svg>
+      </button>
+    </header>
+    <div class="viz-stage"><canvas class="spec" id="viz-chars" aria-hidden="true"></canvas></div>
+    <footer class="viz-footer"><span><kbd>ESC</kbd> 关闭</span><span><kbd>SPACE</kbd> 播放 / 暂停</span></footer>
   </div>
 
   <div id="toast" class="hidden"></div>

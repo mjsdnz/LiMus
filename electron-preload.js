@@ -31,6 +31,10 @@ contextBridge.exposeInMainWorld('biliAPI', {
     toggle: (track) => ipcRenderer.invoke('local-favs-toggle', track),
     remove: (bvid) => ipcRenderer.invoke('local-favs-remove', bvid),
   },
+  queue: {
+    load: () => ipcRenderer.invoke('queue-load'),
+    save: (snapshot) => ipcRenderer.invoke('queue-save', snapshot),
+  },
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),
   netLyric: (id) => callBili('netLyric', { id }),

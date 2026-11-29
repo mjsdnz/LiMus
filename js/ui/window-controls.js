@@ -17,12 +17,11 @@ $('topbar')?.addEventListener('dblclick', (e) => {
   api.appWindow.toggleMaximize();
 });
 
-// 沉浸层：双击顶部拖动带切换最大化（与主界面同一套兜底逻辑；
+// 沉浸层：双击顶栏切换最大化（与主界面同一套兜底逻辑；
 // Windows 把 app-region:drag 当非客户区，系统级双击不会触发，需自己处理）
 (() => {
-  // 拖动/双击挂在顶栏本身（它 z 更高压在拖动带上面），拖动带只做兜底
-  const targets = [document.querySelector('#np-topbar'), document.querySelector('.np-drag-strip')].filter(Boolean);
-  if (!targets.length || !api.appWindow?.dragStart) return;
+  const topbar = $('np-topbar');
+  if (!topbar || !api.appWindow?.dragStart) return;
   const bind = (el) => {
     let dragging = false, sx = 0, sy = 0, moved = false;
     const onMove = (ev) => {
@@ -50,7 +49,7 @@ $('topbar')?.addEventListener('dblclick', (e) => {
       api.appWindow.toggleMaximize();
     });
   };
-  targets.forEach(bind);
+  bind(topbar);
 })();
 
 api.appWindow?.onState?.((st) => {

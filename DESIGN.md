@@ -12,7 +12,7 @@
 ```
 ┌─ 主进程 electron-main.js ─────────────────────────────────────┐
 │  · 主窗口（无边框，窗口控制走 IPC）与登录窗口                    │
-│  · 配置 / 本地收藏持久化（userData/）                           │
+│  · 配置 / 本地收藏 / 播放队列持久化（userData/）                │
 │  · bili-request：唯一的网络出口，按 name 分发到 api.js           │
 │  · require('./js/bilibili/api.js')                             │
 └──────────────┬────────────────────────────────────────────────┘
@@ -212,7 +212,7 @@ B 站接口的公共处理：
 |---|---|---|
 | `userData/config.json` | B 站 SESSDATA / buvid3、网易云 Cookie、QQ 音乐 Cookie + uin、封面源、音质、歌词源 | 登录凭据用 `safeStorage` 加密（Windows 下是 DPAPI，绑定当前用户）；渲染层只能通过白名单字段改配置 |
 | `userData/local-favs.json` | 本地收藏 | 主进程读写，按 bvid 去重 |
-| `localStorage['bm-queue']` | 播放队列与当前下标 | `SongQueue.toJSON()` 的结果，启动时 `fromJSON` 重建 |
+| `userData/queue.json` | 播放队列与当前下标 | 主进程通过 `queue-load` / `queue-save` 读写，启动时用 `SongQueue.fromJSON()` 重建 |
 | `localStorage['limus-theme']` | 当前配色 | |
 | `localStorage['limus-debug']` | 调试开关 | |
 
@@ -222,8 +222,8 @@ B 站接口的公共处理：
 主进程的 `set-config` 有字段白名单（`SETTABLE_KEYS`）：只接受封面源、音质、歌词源和手动填的 SESSDATA，
 登录凭据只能走各自的登录 / 退出流程。
 
-**队列存在 localStorage 里，上限约 5 MB**：3300 首约占 1 MB 字符，每首找到音源后还会变大。
-超出后 `saveQueue` 静默失败，队列不再持久化（重启回到上次成功保存的状态）。这是已知的技术债，建议挪到 `userData/queue.json`。
+首次启动时，如果 `queue.json` 尚未创建，渲染层会读取旧的 `localStorage['bm-queue']`，保存成功后清理旧键。
+主进程把快照写入同目录临时文件，刷盘后替换 `queue.json`，并在替换完成后确认保存。写入中断时可以恢复上次已提交的快照。
 
 调试：`localStorage.setItem('limus-debug', '1')` 后刷新，`window.__limus` 会暴露 `state` 等内部对象，
 自动化测试可以直接读写状态，不必全靠模拟按键。
@@ -239,7 +239,7 @@ B 站接口的公共处理：
 | `core/` | `store.js` | `state`、`config`、`ui`（导航光标位置）、`setConfig` |
 | | `dom.js` | `$`、`esc`、`fmtTime`、`toast`、状态栏文字、封面地址 |
 | `ui/` | `text-box.js` / `list.js` | TextBox、List |
-| | `theme.js` / `spectrum.js` / `now-layer.js` / `context-menu.js` / `window-controls.js` | 配色、字符频谱、沉浸层、右键菜单、窗口键 |
+| | `theme.js` / `spectrum.js` / `spectrum-meter.js` / `now-layer.js` / `context-menu.js` / `window-controls.js` | 配色、频谱绘制、频谱分析、沉浸层、右键菜单、窗口键 |
 | `views/` | `router.js` / `search.js` / `library.js` / `playlists.js` / `playlist.js` / `settings.js` | 导航路由、四个视图、音乐库里的「歌单」页签 |
 | `playback/` | `player.js` / `track.js` / `queue.js` | 音频与控制、单曲播放流程、队列 |
 | `platform/` | `accounts.js` | 网易云 / QQ 音乐的账号与歌单接口（主进程 require，CommonJS） |

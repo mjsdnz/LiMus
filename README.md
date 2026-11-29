@@ -3,7 +3,7 @@
 基于 B 站视频音源的桌面音乐播放器。听的是 B 站上的音乐视频，但界面以「歌」为单位：
 歌名、歌手、专辑、歌词、封面都以网易云 / QQ 音乐为准，B 站只负责提供声音。
 
-![version](https://img.shields.io/badge/version-0.34.3-blue) ![platform](https://img.shields.io/badge/platform-Windows%20x64-green) ![electron](https://img.shields.io/badge/electron-33.4-9feaf9) ![license](https://img.shields.io/badge/license-MIT-gray)
+![version](https://img.shields.io/badge/version-0.35.0-blue) ![platform](https://img.shields.io/badge/platform-Windows%20x64-green) ![electron](https://img.shields.io/badge/electron-33.4-9feaf9) ![license](https://img.shields.io/badge/license-MIT-gray)
 
 ## 特色
 
@@ -27,13 +27,13 @@
 - 像素字体：拉丁 [Departure Mono](https://github.com/rektdeckard/departure-mono)，
   中文 [GNU Unifont](https://unifoundry.com/unifont/)。
 - 6 套终端配色（默认蓝、琥珀、绿磷光、Norton Commander、OS/2、单色）。
-- 沉浸层（大封面 + 滚动歌词），以及全屏字符频谱（`▁▂▃▄▅▆▇█`）。
+- 沉浸层（大封面 + 滚动歌词），以及带频率刻度和峰值标记的点阵频谱。全屏可视化还显示实时波形。
 
 **其它**
 - **导入自己的歌单**：在应用里登录网易云音乐或 QQ 音乐，「音乐库 → 歌单」里就能看到自己的歌单，
   逐首播放或整张加入队列。歌单里的歌只有平台身份，B 站音源等到播放时才自动去找，所以上千首也是瞬间导入。
   （网易云能看到创建的和收藏的；QQ 音乐只能看到自己创建的，含「我喜欢」。）
-- 播放队列、本地收藏持久化，重启恢复。
+- 播放队列、本地收藏持久化，重启恢复。升级后自动将旧队列迁到 `queue.json`。
 - B 站收藏夹导入（需登录）。
 - 登录走应用内的独立窗口（B 站 / 网易云 / QQ 音乐），凭据用系统 DPAPI 加密存储。
 
@@ -141,7 +141,8 @@ js/ui/
   text-box.js                 TextBox：文字框，放得下就省略，选中时匀速滚动
   list.js                     List：统一的列表行为（选中 / 激活 / 正在播放）；超过 60 条只渲染看得见的那一段
   theme.js                    6 套配色的切换
-  spectrum.js                 字符频谱（底部面板 + 全屏）
+  spectrum.js                 点阵频谱（底部面板 + 全屏频谱与波形）
+  spectrum-meter.js           对数频段、响度适应、峰值保持
   now-layer.js                沉浸层
   context-menu.js             右键菜单
   window-controls.js          窗口键、双击顶栏最大化
@@ -187,8 +188,6 @@ scripts/                    dev-start / dev-stop（测试实例）、smoke（冒
 
 ## 已知限制
 
-- **播放队列的存储有上限**：队列存在浏览器的 localStorage 里（约 5 MB），3300 首约占 1 MB。
-  整张导入几个大歌单会逼近上限，超出后队列不再保存（重启回到上次成功保存的状态）。界面本身不受影响。
 - **QQ 音乐的登录只有几天有效**：这是对方的设定，过期后到设置页重新登录即可。登录态在有效期内重启不需要重新登录。
 - **QQ 音乐读不到「收藏的歌单」**：QQ 音乐网页已不再提供这个功能，只能读自己创建的（含「我喜欢」）。网易云创建的和收藏的都能读。
 - 依赖 B 站、网易云音乐、QQ 音乐的非官方接口，对方改版时可能失效。B 站风控（`-412` / `-352`）时搜索没有结果，目前没有友好提示。

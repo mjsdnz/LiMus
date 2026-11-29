@@ -1,10 +1,11 @@
 /**
  * LiMus — Electron 主进程
- * 职责：窗口与窗口控制、配置与本地收藏持久化、B 站 API 代理（渲染层不直连 bilibili，绕 CORS）、登录窗口。
+ * 职责：窗口与窗口控制、配置 / 收藏 / 队列持久化、B 站 API 代理、登录窗口。
  */
 const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { randomUUID } = require('node:crypto');
 
 let mainWindow = null;
 
@@ -131,6 +132,36 @@ ipcMain.handle('local-favs-remove', (_e, bvid) => {
   localFavs = localFavs.filter((x) => x.bvid !== bvid);
   saveLocalFavs();
   return { ok: true, list: localFavs };
+});
+
+// 队列：先刷盘写入同目录的临时文件，再替换正式文件。写入中断时仍可读上一次保存。
+const queuePath = () => path.join(app.getPath('userData'), 'queue.json');
+
+ipcMain.handle('queue-load', () => {
+  try {
+    const snapshot = JSON.parse(fs.readFileSync(queuePath(), 'utf8'));
+    if (!Array.isArray(snapshot?.queue)) throw new Error('队列文件格式无效');
+    return snapshot;
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+});
+
+ipcMain.handle('queue-save', (_event, snapshot) => {
+  if (!Array.isArray(snapshot?.queue) || !Number.isInteger(snapshot.index)) {
+    throw new Error('队列数据格式无效');
+  }
+  const file = queuePath();
+  const temp = `${file}.${randomUUID()}.tmp`;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    fs.writeFileSync(temp, JSON.stringify(snapshot), { encoding: 'utf8', flush: true });
+    fs.renameSync(temp, file);
+  } catch (error) {
+    try { fs.rmSync(temp, { force: true }); } catch { /* 保留原始错误 */ }
+    throw error;
+  }
 });
 
 // ---------------------------------------------------------------------------

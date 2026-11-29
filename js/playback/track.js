@@ -179,8 +179,8 @@ export async function startTrack(track) {
       // 升级后队列里可能已有同 key 的条目，合并掉。
       if (track instanceof Song && track.key !== Song.keyOf(track)) {
         track.key = Song.keyOf(track);
+        if (dedupeQueue()) updatePlaylistView();
         saveQueue();                                             // 升级后的 key 落盘，重启才不会退回 raw
-        if (dedupeQueue()) { updatePlaylistView(); saveQueue(); }
       }
       // 网易云搜索接口已经不返回专辑封面了，匹配到 id 后补一次详情
       if (!track.coverNet && track.netSongId) {
@@ -266,46 +266,67 @@ export function setupLyrics() {
   clearInterval(state.lyricTimer);
   // 每 200ms 跟随（整份歌词渲染 + 高亮滚动，而不是只有两行）
   state.lyricTimer = setInterval(() => {
-    if (!state.lyricEngine || !source.playing) return;
-    const lines = state.lyricEngine.lyrics;
-    if (!lines || !lines.length) return;
-    const t = source.currentTime;
-    const idx = state.lyricEngine.getCurrentLyric(t);
-    highlightLyric(idx);
+    if (source.playing) syncLyric();
   }, 200);
 }
+
+function syncLyric(behavior = 'smooth') {
+  if (state.lyricEngine?.lyrics.length) {
+    highlightLyric(state.lyricEngine.getCurrentLyric(source.currentTime), behavior);
+  }
+}
+
+$('audio').addEventListener('seeked', () => syncLyric('instant'));
 
 /** 把整份歌词渲染成可滚动列表 */
 export function renderLyricsList(lines) {
   const box = $('lyrics-scroll');
   if (!box) return;
+  state.lyricIndex = -1;
   if (!lines || !lines.length) {
     box.innerHTML = '<div class="lyric-line active">— 暂无歌词 —</div>';
-    state.lyricIndex = -1;
+    box.scrollTo({ top: 0, behavior: 'instant' });
     return;
   }
   box.innerHTML = lines.map((l, i) =>
     `<div class="lyric-line" data-i="${i}">${esc(l.text || '♪')}</div>`).join('');
-  state.lyricIndex = -1;
+  box.scrollTo({ top: 0, behavior: 'instant' });
+  syncLyric('instant');
 }
 
 /** 高亮当前行并把它滚到中间 */
-export function highlightLyric(idx) {
+export function highlightLyric(idx, behavior = 'smooth') {
   const box = $('lyrics-scroll');
   if (!box) return;
   const rows = box.querySelectorAll('.lyric-line');
   if (!rows.length) return;
   const i = Math.max(0, Math.min(rows.length - 1, idx));
-  if (state.lyricIndex === i) return;
+  if (state.lyricIndex === i) {
+    if (behavior === 'instant') centerLyric(behavior);
+    return;
+  }
   state.lyricIndex = i;
   rows.forEach((r, n) => {
     r.classList.toggle('active', n === i);
     r.classList.toggle('near', Math.abs(n - i) === 1);
   });
-  const row = rows[i];
-  const top = row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2;
-  box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  centerLyric(behavior);
 }
+
+function centerLyric(behavior = 'instant') {
+  const box = $('lyrics-scroll');
+  const row = box.querySelector('.lyric-line.active');
+  if (!row) return;
+  const bounds = row.getBoundingClientRect();
+  // 使用歌词滚动容器自己的坐标，避免把外层面板的位置加进滚动距离。
+  const top = box.scrollTop + bounds.top - box.getBoundingClientRect().top
+    + (bounds.height - box.clientHeight) / 2;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) behavior = 'instant';
+  box.scrollTo({ top, behavior });
+}
+
+new ResizeObserver(() => centerLyric()).observe($('lyrics-scroll'));
+document.addEventListener('limus:now-opened', () => centerLyric());
 
 // ---------------------------------------------------------------------------
 // 播放中页面渲染 + 右键菜单
@@ -374,6 +395,7 @@ export function paintNowPlaying(track) {
   if (glow) glow.style.backgroundImage = '';
   $('np-title').textContent = track.title || '未播放';
   $('np-artist').textContent = track.artistText || '';
+  $('viz-track').textContent = [track.title, track.artistText].filter(Boolean).join(' · ');
   const badges = [];
   if (track.confidence === 'high') badges.push('<span class="badge high">已匹配</span>');
   else if (track.confidence === 'low') badges.push('<span class="badge low">低置信匹配</span>');

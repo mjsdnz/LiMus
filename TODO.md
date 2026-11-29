@@ -1,21 +1,16 @@
 # LiMus — 待办
 
-> 更新时间：2026-11-27。当前状态见 [STATUS.md](STATUS.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+> 更新时间：2026-11-29。当前状态见 [STATUS.md](STATUS.md)，变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 > 状态：⬜ 待做 / 🟨 进行中 / ✅ 已完成 / ⏸ 搁置（原因见项内）
 
 ## P0 · 发布当前这批之前
 
-- ⬜ **1. 构建并发布 v0.35.0**
-  这一批未发布的改动都已验证：app.js 模块化、导入自己的歌单、大列表虚拟化、若干修复。
-  步骤：对齐 `package.json` 版本号 → `scripts/build.ps1` → 推送 → 建 Release 传 MSI（流程见 DESIGN.md §10）。
-  验收：安装后登录态、队列、收藏都在（测试版和安装版共用数据目录）；歌单能打开、能播。
+- **1. v0.35.0 发布**
+  变更和验证范围见 CHANGELOG，安装包发布状态见 [GitCode Releases](https://gitcode.com/mjsdnz/LiMus/releases)。
 
-- ⬜ **2. 播放队列从 localStorage 挪到文件**
-  现状：队列存在 `localStorage['bm-queue']`，上限约 5 MB，3300 首约占 1 MB 字符，每首找到音源后还会变大。
-  超出后 `saveQueue` 静默失败，队列不再保存——整张导入几个大歌单就会撞上。渲染已经不卡了，存储成了瓶颈。
-  改法：主进程读写 `userData/queue.json`（照 `local-favs.json` 的做法，`ipcMain.handle('queue-load' / 'queue-save')`），
-  `js/playback/queue.js` 的 `saveQueue` / `restoreQueue` 改走 IPC；首次启动把 localStorage 里的旧队列迁过去。
-  验收：队列 1 万首重启后完整恢复；保存不再有大小上限；强杀进程不再丢最近的改动（主进程写文件是即时的）。
+- ✅ **2. 播放队列从 localStorage 挪到文件**
+  主进程读写 `userData/queue.json`。旧队列在首次启动时迁移，成功后清理旧键。
+  队列不再受 localStorage 配额限制，主进程确认的保存可以在强制结束进程后恢复。
 
 - ⬜ **3. 自动找音源：第一个放不出来时试下一个**
   现状：`ensureSource` 只取排序第一的视频；它取流失败就直接「播放失败」，不会退而求其次。

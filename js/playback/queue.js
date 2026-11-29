@@ -17,37 +17,71 @@ import { playIndex, source } from './player.js';
 import { makeTrackFromSong, startTrack } from './track.js';
 
 // 播放队列持久化：重启恢复（音频地址是时效签名 URL，不存，播放时重取）
-export function saveQueue() {
+const LEGACY_QUEUE_KEY = 'bm-queue';
+let queueReady = false;
+let legacyQueuePending = false;
+
+export async function saveQueue() {
+  if (!queueReady) {
+    toast('队列尚未成功加载，无法保存');
+    return;
+  }
   try {
     const slim = state.queue.map((t) => {
       const base = {
         key: t.key || Song.keyOf(t),
-        title: t.title, artistText: t.artistText, duration: t.duration,
+        title: t.title, artistText: t.artistText, duration: t.duration, durationSec: t.durationSec,
+        album: t.album, albumText: t.albumText, matched: t.matched, confidence: t.confidence,
         coverNet: t.coverNet, netSongId: t.netSongId, qqSongMid: t.qqSongMid,
         songSource: t.songSource, canonical: t.canonical,
       };
-      return t instanceof Song
-        ? { ...base, activeSource: t.activeSource, sources: t.sources }
-        : { ...base, bvid: t.bvid, cid: t.cid, rawTitle: t.rawTitle, sources: [t], activeSource: 0 };
+      const sources = t instanceof Song ? t.sources : [t];
+      return {
+        ...base,
+        activeSource: t instanceof Song ? t.activeSource : 0,
+        sources: sources.map(({ audioUrl, ...source }) => source),
+      };
     });
-    localStorage.setItem('bm-queue', JSON.stringify({ queue: slim, index: state.index }));
-  } catch (e) { /* 配额/序列化失败忽略 */ }
+    await api.queue.save({ queue: slim, index: state.index });
+  } catch (error) {
+    console.warn('[queue] 保存失败:', error);
+    toast('播放队列保存失败');
+    return;
+  }
+  if (legacyQueuePending) {
+    try {
+      localStorage.removeItem(LEGACY_QUEUE_KEY);
+      legacyQueuePending = false;
+    } catch (error) {
+      console.warn('[queue] 清理旧队列失败:', error);
+    }
+  }
 }
 
-export function restoreQueue() {
+export async function restoreQueue() {
   try {
-    const raw = localStorage.getItem('bm-queue');
-    if (!raw) return;
-    const { queue, index } = JSON.parse(raw);
-    if (Array.isArray(queue) && queue.length) {
-      // 恢复成 Song（同 key 合并），兼容旧的纯 track 数据
-      const q = SongQueue.fromJSON(queue);
-      state.queue = q.items;
-      state.index = Math.min(Math.max(0, index), Math.max(0, state.queue.length - 1));
-      dedupeQueue();     // 旧版本可能存进了重复条目，启动时合并掉
-      updatePlaylistView();
+    let snapshot = await api.queue.load();
+    if (snapshot === null) {
+      const legacy = localStorage.getItem(LEGACY_QUEUE_KEY);
+      if (legacy !== null) {
+        snapshot = JSON.parse(legacy);
+        if (!Array.isArray(snapshot?.queue)) throw new Error('旧队列格式无效');
+        legacyQueuePending = true;
+      }
     }
-  } catch (e) { /* 损坏则忽略 */ }
+    if (snapshot) {
+      const { queue, index } = snapshot;
+      state.queue = SongQueue.fromJSON(queue).items;
+      state.index = Math.min(Math.max(-1, Number.isInteger(index) ? index : 0), state.queue.length - 1);
+      dedupeQueue();
+      if (state.queue.length) updatePlaylistView();
+    }
+    queueReady = true;
+    if (legacyQueuePending) await saveQueue();
+  } catch (error) {
+    console.warn('[queue] 加载失败:', error);
+    toast('播放队列加载失败');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -113,7 +147,7 @@ export function updateQueueLine() {
     stat.textContent = state.queue.length ? `${state.queue.length} 首 · ${fmtTime(total)}` : '';
   }
   if (!state.queue.length) {
-    list.container.innerHTML = '<div class="ql-empty">队列是空的 — 去搜索或收藏里 ENTER 播放</div>';
+    list.container.innerHTML = '<div class="ql-empty">播放或添加歌曲即可入队。</div>';
   } else if (cur >= 0) {
     list.scrollIntoView(cur);
   }
@@ -165,7 +199,6 @@ export async function applyNewSource(song, v) {
   if (qIdx >= 0) {
     state.index = qIdx;
     updatePlaylistView();
-    saveQueue();
   }
   toast(`已切换音源：${v.title.slice(0, 18)}`);
   await startTrack(song);
@@ -331,7 +364,7 @@ export function dedupeQueue() {
   state.queue = out;
   // 当前曲跟着走：正播的那条被并掉了，就指向并进去的那一条
   const cur = merged.get(before) || before;
-  state.index = Math.max(0, out.indexOf(cur));
+  state.index = out.indexOf(cur);
   return true;
 }
 
@@ -430,7 +463,6 @@ export function playPlatformSong(p) {
       ex.matched = true;
       ex.confidence = 'high';
       if (song.coverNet) ex.coverNet = song.coverNet;
-      saveQueue();
     }
   }
   state.index = i;
