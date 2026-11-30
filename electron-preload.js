@@ -34,6 +34,8 @@ contextBridge.exposeInMainWorld('biliAPI', {
   queue: {
     load: () => ipcRenderer.invoke('queue-load'),
     save: (snapshot) => ipcRenderer.invoke('queue-save', snapshot),
+    // 队列文件损坏、主进程已把它改名留底并从空队列继续时触发
+    onRecovered: (cb) => ipcRenderer.on('queue-recovered', (_e, info) => cb(info)),
   },
   // 音乐平台搜索（matcher 的 fetcher；返回项含 id）
   netSearch: (keyword) => callBili('netSearch', { keyword }),

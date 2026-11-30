@@ -138,13 +138,28 @@ ipcMain.handle('local-favs-remove', (_e, bvid) => {
 const queuePath = () => path.join(app.getPath('userData'), 'queue.json');
 
 ipcMain.handle('queue-load', () => {
+  let text;
   try {
-    const snapshot = JSON.parse(fs.readFileSync(queuePath(), 'utf8'));
+    text = fs.readFileSync(queuePath(), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;   // 文件在但读不了（占用、权限）：按瞬时错误抛出，不当作损坏
+  }
+  try {
+    const snapshot = JSON.parse(text);
     if (!Array.isArray(snapshot?.queue)) throw new Error('队列文件格式无效');
     return snapshot;
   } catch (error) {
-    if (error.code === 'ENOENT') return null;
-    throw error;
+    // 文件读得到但内容坏了：不能让它在整个会话里卡死保存。
+    // 把坏文件改名留底（不丢数据），按「没有队列」继续，并通知界面提示一次。
+    const backup = queuePath() + '.corrupt-' + new Date().toISOString().replace(/[:.]/g, '-');
+    try { fs.renameSync(queuePath(), backup); }
+    catch (renameError) { console.warn('[queue] 损坏的队列文件备份失败:', renameError.message); }
+    console.warn('[queue] 队列文件损坏，已留底为', backup, '—', error.message);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('queue-recovered', { backup: path.basename(backup) });
+    }
+    return null;
   }
 });
 

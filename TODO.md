@@ -5,12 +5,15 @@
 
 ## P0 · 发布当前这批之前
 
-- **1. v0.35.0 发布**
-  变更和验证范围见 CHANGELOG，安装包发布状态见 [GitCode Releases](https://gitcode.com/mjsdnz/LiMus/releases)。
+- 🟨 **1. v0.35.0 发布**
+  代码已提交，安装包 dist/LiMus 0.35.0.msi 已于 2026-11-29 构建；2026-11-30 在这份代码上复跑冒烟 31 步全过。
+  是否已作为 Release 附件发出尚未核实，见 [GitCode Releases](https://gitcode.com/mjsdnz/LiMus/releases)。
 
 - ✅ **2. 播放队列从 localStorage 挪到文件**
   主进程读写 `userData/queue.json`。旧队列在首次启动时迁移，成功后清理旧键。
   队列不再受 localStorage 配额限制，主进程确认的保存可以在强制结束进程后恢复。
+- ✅ **2b. 队列文件损坏时不再卡死保存**（2026-11-30）
+  之前 `queue.json` 读不出来时只在启动时提示一次，之后整个会话的保存都被拦住。现在把坏文件改名留底、从空队列继续并提示。
 
 - ⬜ **3. 自动找音源：第一个放不出来时试下一个**
   现状：`ensureSource` 只取排序第一的视频；它取流失败就直接「播放失败」，不会退而求其次。

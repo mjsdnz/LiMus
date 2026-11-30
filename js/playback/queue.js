@@ -59,6 +59,8 @@ export async function saveQueue() {
 }
 
 export async function restoreQueue() {
+  // 队列文件损坏：主进程已把坏文件改名留底，这里从空队列继续，提示用户一声（保存不受影响）
+  api.queue.onRecovered?.((info) => toast(`队列文件损坏，已备份为 ${info.backup}，从空队列开始`, 8000));
   try {
     let snapshot = await api.queue.load();
     if (snapshot === null) {
