@@ -147,19 +147,23 @@ ipcMain.handle('queue-load', () => {
   }
   try {
     const snapshot = JSON.parse(text);
-    if (!Array.isArray(snapshot?.queue)) throw new Error('队列文件格式无效');
+    const isRecord = (value) => value && typeof value === 'object' && !Array.isArray(value);
+    if (!Array.isArray(snapshot?.queue) || !snapshot.queue.every((song) =>
+      isRecord(song) && (song.sources == null || (Array.isArray(song.sources) && song.sources.every(isRecord))))) {
+      throw new Error('队列文件格式无效');
+    }
     return snapshot;
   } catch (error) {
     // 文件读得到但内容坏了：不能让它在整个会话里卡死保存。
-    // 把坏文件改名留底（不丢数据），按「没有队列」继续，并通知界面提示一次。
-    const backup = queuePath() + '.corrupt-' + new Date().toISOString().replace(/[:.]/g, '-');
-    try { fs.renameSync(queuePath(), backup); }
-    catch (renameError) { console.warn('[queue] 损坏的队列文件备份失败:', renameError.message); }
+    // 备份失败时让加载报错，避免随后的保存覆盖原件。
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backup = queuePath() + '.corrupt-' + timestamp + '-' + randomUUID();
+    fs.renameSync(queuePath(), backup);
     console.warn('[queue] 队列文件损坏，已留底为', backup, '—', error.message);
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('queue-recovered', { backup: path.basename(backup) });
     }
-    return null;
+    return { queue: [], index: -1 };
   }
 });
 
